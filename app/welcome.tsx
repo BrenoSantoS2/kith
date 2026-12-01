@@ -70,7 +70,7 @@ export default function Welcome() {
             <form className="kw__code-row" onSubmit={(e) => { e.preventDefault(); void activate() }}>
               <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="k1.…" autoComplete="off" spellCheck={false} aria-label="Código de ativação" />
               <StatusButton className="shrink-0 self-stretch !px-5" status={status} disabled={!code.trim()} onClick={() => void activate()}
-                labels={{ idle: 'Ativar', processing: 'ativando', success: 'pronto' }} />
+                labels={{ idle: 'ativar', processing: 'ativando', success: 'pronto' }} />
             </form>
             {error && <p className="kw__error">{error}</p>}
           </details>
