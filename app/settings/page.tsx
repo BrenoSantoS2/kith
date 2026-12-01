@@ -23,7 +23,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <p className="mt-2 text-[15px] leading-relaxed text-metal-600">
           {license
             ? 'Com o plano ativo, o chat usa a IA do Kith: sem chave nenhuma, com as perguntas do mês incluídas.'
-            : <>Assine o Pro pra usar a IA do Kith sem chave nenhuma (<a href="https://kithapp.co/#planos" target="_blank" rel="noreferrer" className="underline">ver planos</a>). Já assinou? Clique em &ldquo;abrir no kith&rdquo; na página de confirmação ou cole o código aqui.</>}
+            : <>Assine o Pro pra usar a IA do Kith sem chave nenhuma (<a href="https://kithapp.co/#planos" target="_blank" rel="noreferrer" className="underline">ver planos</a>). Já assinou? Entre com a mesma conta Google que você usou na assinatura.</>}
         </p>
         <PlanForm hasLicense={!!license} plan={check?.ok ? check.plan : null} error={check && !check.ok ? check.error : null} justActivated={ativado === '1'} />
       </section>
