@@ -1,5 +1,5 @@
 'use client'
-import { ArrowUp, ChevronDown, KeyRound, Plus, Square, Trash2 } from 'lucide-react'
+import { ArrowUp, ChevronDown, KeyRound, Plus, Sparkles, Square, Trash2 } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { isValidElement, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -9,6 +9,8 @@ import type { ChatEvent, UiPart, UiTurn } from '@/lib/chat/agent'
 import { initials } from '@/lib/initials'
 import { Briefcase, Hourglass, LinkedinLogo, NavigationArrow, type Icon as PhosphorIcon } from '@phosphor-icons/react'
 import { useActiveIndicator, useGlide } from '../shell/glide'
+import { GoogleIcon } from '@/components/google-icon'
+import { KITH_API } from '@/lib/settings'
 import { KithMarkGlare } from '../kith-mark-glare'
 import { KeyField } from '../settings/key-field'
 import { StatusButton, type Status } from '../status-button'
@@ -191,7 +193,7 @@ export default function ChatScreen({ chatId, chats: initialChats, initial, hasKe
                 <KithMarkGlare height={150} className="kc-empty__mark" />
                 <h1 className="text-lead font-semibold text-ink">O que você quer saber da sua rede?</h1>
                 <p className="text-[15px] text-metal-600">Chegar em alguém, reconhecer uma pessoa, fazer screening ou só perguntar quem você conhece.</p>
-                {(!keyOk || justSaved) && <NoKey onSaved={() => { setKeyOk(true); setJustSaved(true) }} />}
+                {(!keyOk || justSaved) && <GetAi onSaved={() => { setKeyOk(true); setJustSaved(true) }} />}
                 {keyOk && (
                   <div className="kc-suggest" data-enter={justSaved || undefined}>
                     {SUGGESTIONS.map(({ text, Icon }) => (
@@ -215,7 +217,7 @@ export default function ChatScreen({ chatId, chats: initialChats, initial, hasKe
 
         <form className="kc-composer" onSubmit={(e) => { e.preventDefault(); send(text) }}>
           <textarea ref={input} value={text} rows={1} disabled={!keyOk}
-            placeholder={keyOk ? 'Pergunte sobre alguém, cole um LinkedIn, email ou telefone…' : 'Configure a chave da API pra usar o chat'}
+            placeholder={keyOk ? 'Pergunte sobre alguém, cole um LinkedIn, email ou telefone…' : 'Assine o Kith Pro pra usar o chat'}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text) } }} />
           {busy
@@ -228,6 +230,30 @@ export default function ChatScreen({ chatId, chats: initialChats, initial, hasKe
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Sem plano e sem chave: o caminho principal é assinar (ou entrar, pra quem já assina), tudo pelo site com
+ *  login do Google, que devolve o Kith ativado pelo link kith://. A chave da Anthropic é a versão grátis, pra quem já tem. */
+function GetAi({ onSaved }: { onSaved: () => void }) {
+  const [ownKey, setOwnKey] = useState(false)
+  if (ownKey) return <NoKey onSaved={onSaved} />
+  return (
+    <div className="kc-plan">
+      <div className="kc-plan__head">
+        <span className="kc-nokey__icon"><Sparkles size={16} /></span>
+        <span className="min-w-0 flex-1">
+          <b className="block text-ink">Ligue a IA do Kith</b>
+          <span className="text-metal-600">Com o Kith Pro (US$10 por mês, 50 perguntas), a IA já vem pronta: sem chave, sem configurar nada. Você entra com o Google, paga e volta pra cá.</span>
+        </span>
+      </div>
+      <div className="kc-plan__actions">
+        {/* abrem no navegador: o app só navega dentro dele mesmo, e o login do Google não roda dentro do app */}
+        <a className="btn btn-primary" href={`${KITH_API}/api/auth/google?plan=pro`} target="_blank" rel="noreferrer">assinar o pro</a>
+        <a className="btn gap-2" href={`${KITH_API}/api/auth/google`} target="_blank" rel="noreferrer"><GoogleIcon />já assino: entrar</a>
+      </div>
+      <button type="button" className="kc-plan__own" onClick={() => setOwnKey(true)}>Tem uma chave da Anthropic? Use a versão grátis com ela</button>
+    </div>
+  )
+}
 
 /** Card da chave: abre pra colar; ao salvar, o botão faz loader -> check, o conteúdo some
  *  e o card (que fica) mostra o "tudo pronto" com o check desenhado num círculo. */

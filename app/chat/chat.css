@@ -55,6 +55,15 @@
 .kc-nokey[data-open] .kc-nokey__panel { grid-template-rows: 1fr; }
 .kc-nokey__inner { min-height: 0; overflow: hidden; padding: 0 16px; opacity: 0; transition: opacity 200ms, padding 280ms; border-top: 1px solid transparent; }
 .kc-nokey[data-open] .kc-nokey__inner { padding-bottom: 16px; opacity: 1; border-top-color: var(--color-line); transition-delay: 60ms; }
+/* sem plano e sem chave: assinar ou entrar (a chave da Anthropic fica como opção) */
+.kc-plan {
+  width: 100%; max-width: 560px; margin-top: 18px; padding: 16px; text-align: left; font-size: 14px; line-height: 1.45;
+  border-radius: 16px; border: 1px solid var(--color-border); background: var(--color-paper); box-shadow: var(--shadow-panel);
+}
+.kc-plan__head { display: flex; align-items: flex-start; gap: 12px; }
+.kc-plan__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; padding-left: 46px; }
+.kc-plan__own { margin: 12px 0 0 46px; font-size: 13px; color: var(--color-metal-600); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--color-border); }
+.kc-plan__own:hover { color: var(--color-ink); text-decoration-color: currentColor; }
 
 
 /* bolhas */
