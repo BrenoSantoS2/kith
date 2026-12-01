@@ -1,5 +1,5 @@
 import type { DB } from '../../db'
-import { runChat, type ChatEvent } from './agent'
+import { runChat, type ChatEvent, type ChatMode } from './agent'
 
 // Turnos em andamento, independentes da requisição: sair da página não para o agente.
 // A tela se reconecta (subscribe) e recebe o que veio desde a última mensagem salva no banco.
@@ -12,7 +12,7 @@ const runs = (g.__kithRuns ??= new Map())
 export const isRunning = (chatId: number) => !!runs.get(chatId) && !runs.get(chatId)!.done
 
 /** Começa um turno (text = null continua um turno interrompido). Devolve o run pra assinar. */
-export function startRun(db: DB, chatId: number | null, text: string | null): Run {
+export function startRun(db: DB, chatId: number | null, text: string | null, mode: ChatMode = 'rapido'): Run {
   if (chatId != null && isRunning(chatId)) throw new Error('essa conversa ainda está respondendo')
   const run: Run = { chatId, events: [], listeners: new Set(), abort: new AbortController(), done: false }
   if (chatId != null) runs.set(chatId, run)
@@ -23,7 +23,7 @@ export function startRun(db: DB, chatId: number | null, text: string | null): Ru
     else run.events.push(e)
     for (const l of run.listeners) l(e)
   }
-  void runChat(db, chatId, text, emit, run.abort.signal).finally(() => {
+  void runChat(db, chatId, text, emit, run.abort.signal, mode).finally(() => {
     run.done = true
     for (const l of run.listeners) l({ t: 'done' })
     run.listeners.clear()

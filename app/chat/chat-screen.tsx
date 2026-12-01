@@ -1,5 +1,5 @@
 'use client'
-import { ArrowUp, ChevronDown, KeyRound, Plus, Sparkles, Square, Trash2 } from 'lucide-react'
+import { ArrowUp, ChevronDown, KeyRound, Plus, Sparkles, Square, Telescope, Trash2 } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { isValidElement, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -38,6 +38,10 @@ export default function ChatScreen({ chatId, chats: initialChats, initial, hasKe
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [stalled, setStalled] = useState(interrupted && !running)
+  // "a fundo" vale só pra próxima pergunta (cada uma conta nas investigações do plano)
+  const [deep, setDeep] = useState(false)
+  // a última pergunta desta sessão e o modo dela: depois de uma resposta rápida, dá pra investigar a mesma pergunta a fundo
+  const [lastAsk, setLastAsk] = useState<{ text: string; mode: 'rapido' | 'fundo' } | null>(null)
   const abort = useRef<AbortController | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -92,12 +96,13 @@ export default function ChatScreen({ chatId, chats: initialChats, initial, hasKe
   /** Garante que a última vez é de uma resposta (pra os eventos terem onde cair). */
   const ensureAssistant = () => setTurns((ts) => (ts[ts.length - 1]?.role === 'assistant' ? ts : [...ts, { role: 'assistant', parts: [] }]))
 
-  async function send(raw: string) {
+  async function send(raw: string, forced?: 'rapido' | 'fundo') {
     const msg = raw.trim()
     if (!msg || busy) return
-    setText('')
+    const mode = forced ?? (deep ? 'fundo' : 'rapido')
+    setText(''); setDeep(false); setLastAsk({ text: msg, mode })
     setTurns((ts) => [...ts, { role: 'user', text: msg }, { role: 'assistant', parts: [] }])
-    await stream(() => fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chatId: current, text: msg }), signal: abort.current!.signal }))
+    await stream(() => fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chatId: current, text: msg, mode }), signal: abort.current!.signal }))
   }
 
   /** Continua um turno que parou (servidor reiniciou etc.). */
@@ -208,6 +213,12 @@ export default function ChatScreen({ chatId, chats: initialChats, initial, hasKe
             ) : turns.map((t, i) => t.role === 'user'
               ? <Bubble key={i} mine><div className="kc-text kc-text--plain">{t.text}</div></Bubble>
               : <AssistantTurn key={i} parts={t.parts} live={busy && i === turns.length - 1} />)}
+            {!busy && !error && lastAsk?.mode === 'rapido' && turns[turns.length - 1]?.role === 'assistant' && (
+              <button type="button" className="kc-deeper" onClick={() => send(lastAsk.text, 'fundo')}
+                title="Pesquisa na web e rotas de segundo grau. Conta nas investigações do plano.">
+                <Telescope size={14} />investigar a fundo
+              </button>
+            )}
             {stalled && !busy && (
               <div className="kc-error">A resposta parou no meio. <button type="button" className="underline" onClick={resume}>Continuar resposta</button></div>
             )}
@@ -220,6 +231,10 @@ export default function ChatScreen({ chatId, chats: initialChats, initial, hasKe
             placeholder={keyOk ? 'Pergunte sobre alguém, cole um LinkedIn, email ou telefone…' : 'Assine o Kith Pro pra usar o chat'}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text) } }} />
+          <button type="button" className="kc-deep" aria-pressed={deep} disabled={!keyOk || busy} onClick={() => setDeep((d) => !d)}
+            title="Investigar a fundo: pesquisa na web e rotas de segundo grau. Conta nas investigações do plano.">
+            <Telescope size={14} />a fundo
+          </button>
           {busy
             ? <button type="button" className="kc-send" onClick={stop} aria-label="Parar"><Square size={13} fill="currentColor" /></button>
             : <button type="submit" className="kc-send" disabled={!text.trim() || !keyOk} aria-label="Enviar"><ArrowUp size={17} /></button>}

@@ -7,8 +7,10 @@ export type Plan = {
   active: boolean
   plan: 'pro' | 'max' | null
   planLabel: string | null
-  used: number
+  used: number // investigações a fundo no mês
   quota: number
+  quickUsed?: number // perguntas rápidas no mês (limite de uso justo)
+  quickQuota?: number
   renews: string
   email: string | null
 }

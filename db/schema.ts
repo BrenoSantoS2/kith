@@ -234,7 +234,8 @@ CREATE TABLE IF NOT EXISTS chat (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   -- system prompt congelado na criação: o raciocínio do modelo fica preso a ele (mudar invalida o histórico)
-  system_prompt TEXT
+  system_prompt TEXT,
+  system_prompt_quick TEXT
 );
 CREATE TABLE IF NOT EXISTS chat_message (
   id INTEGER PRIMARY KEY,

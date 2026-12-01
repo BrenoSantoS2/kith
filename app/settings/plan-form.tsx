@@ -55,7 +55,8 @@ export default function PlanForm({ hasLicense, plan, error, justActivated }: {
             <div className="mt-4 h-1.5 overflow-hidden rounded-pill bg-stone-200">
               <div className="h-full rounded-pill bg-metal-700" style={{ width: `${pct}%` }} />
             </div>
-            <p className="label mt-2">{plan.used} de {plan.quota} perguntas este mês · renova em {plan.renews}{plan.email ? ` · ${plan.email}` : ''}</p>
+            <p className="label mt-2">{plan.used} de {plan.quota} investigações a fundo este mês · renova em {plan.renews}{plan.email ? ` · ${plan.email}` : ''}</p>
+            <p className="label mt-1">perguntas rápidas: {plan.quickUsed ?? 0}{plan.quickQuota ? ` de ${plan.quickQuota} (uso justo)` : ' · à vontade'}</p>
           </div>
         ) : (
           <p className="text-[14px] text-danger">{error ?? 'Essa assinatura não está ativa. O chat volta a usar a sua chave da Anthropic, se houver.'}</p>

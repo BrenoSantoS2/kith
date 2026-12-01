@@ -158,6 +158,26 @@
   background-image: linear-gradient(160deg, var(--color-steel), var(--color-metal-800)); color: var(--color-on-dark);
 }
 .kc-send:disabled { opacity: 0.35; }
+/* "a fundo": a próxima pergunta vira uma investigação (web e rotas de segundo grau) */
+.kc-deep {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; align-self: flex-end;
+  height: 32px; margin-bottom: 2px; padding: 0 11px; border-radius: 9999px;
+  border: 1px solid var(--color-border); background: transparent;
+  font-family: var(--font-mono); font-size: 12px; color: var(--color-metal-600);
+  transition: background-color .2s, color .2s, border-color .2s;
+}
+.kc-deep:hover:not(:disabled) { color: var(--color-ink); border-color: var(--color-border-strong); }
+.kc-deep[aria-pressed='true'] { border-color: transparent; background-image: linear-gradient(160deg, var(--color-steel), var(--color-metal-800)); color: var(--color-on-dark); }
+.kc-deep:disabled { opacity: .45; }
+/* depois de uma resposta rápida: refazer a mesma pergunta a fundo */
+.kc-deeper {
+  display: inline-flex; align-items: center; gap: 6px; align-self: flex-start;
+  margin-top: 2px; padding: 6px 12px; border-radius: 9999px;
+  border: 1px dashed var(--color-border-strong); background: transparent;
+  font-family: var(--font-mono); font-size: 12px; color: var(--color-metal-600);
+  transition: color .2s, border-color .2s, background-color .2s;
+}
+.kc-deeper:hover { color: var(--color-ink); border-style: solid; background: var(--color-paper); }
 
 @media (max-width: 767px) {
   .kc { grid-template-columns: minmax(0, 1fr); }

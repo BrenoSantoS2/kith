@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import type { DB } from '../../db'
 import { anthropicKey, KITH_API, kithLicense } from '../settings'
+import { CONTEXT_TAG, prefetch, quickSystemPrompt } from './quick'
 import { selfContext } from './self'
 import { runTool, TOOL_LABEL, TOOLS } from './tools'
 
@@ -8,8 +9,14 @@ import { runTool, TOOL_LABEL, TOOLS } from './tools'
 // Cada mensagem é guardada exatamente como veio da API (com thinking e blocos de fallback),
 // porque a conversa é reenviada inteira a cada turno.
 
-export const MODEL = 'claude-opus-5-5' // com a chave do usuário; na IA do Kith o servidor escolhe o modelo
-const MAX_STEPS = 30
+// Dois modos. Rápido (padrão): o Mac já busca o contexto da pergunta (quick.ts) e a IA só responde, sem web.
+// A fundo: a pesquisa completa, com web e rotas de segundo grau. Com a chave do usuário o app escolhe o modelo;
+// na IA do Kith o app pede o modo e o servidor escolhe o modelo (kithapp.co, api/_lib.mjs).
+export type ChatMode = 'rapido' | 'fundo'
+const MODES: Record<ChatMode, { own: string; kith: string; effort: 'low' | 'medium'; maxSteps: number }> = {
+  rapido: { own: 'claude-haiku-5-5', kith: 'kith-rapido', effort: 'low', maxSteps: 8 },
+  fundo: { own: 'claude-sonnet-5-5', kith: 'kith-fundo', effort: 'medium', maxSteps: 30 },
+}
 // custo: cada resultado de ferramenta e de busca volta como entrada em todas as chamadas seguintes da conversa
 const MAX_WEB_SEARCHES = 3
 const MAX_TOOL_RESULT_CHARS = 10_000
@@ -119,7 +126,7 @@ export function isInterrupted(db: DB, chatId: number): boolean {
 }
 
 /** text = null continua o turno interrompido, sem mensagem nova. */
-export async function runChat(db: DB, chatId: number | null, text: string | null, emit: (e: ChatEvent) => void, signal?: AbortSignal) {
+export async function runChat(db: DB, chatId: number | null, text: string | null, emit: (e: ChatEvent) => void, signal?: AbortSignal, mode: ChatMode = 'rapido') {
   // plano pago: IA do Kith (servidor do Kith, licença no lugar da chave); senão, a chave do próprio usuário
   const license = kithLicense(db)
   const key = anthropicKey(db)
@@ -150,33 +157,44 @@ export async function runChat(db: DB, chatId: number | null, text: string | null
     }
   }
   if (text != null) {
-    const userMsg: Msg = { role: 'user', content: [{ type: 'text', text }] }
+    // modo rápido: o que a pergunta cita já vai junto, buscado no Mac (some da tela, fica no histórico)
+    const ctx = mode === 'rapido' ? prefetch(db, text) : null
+    const userMsg: Msg = { role: 'user', content: [{ type: 'text', text }, ...(ctx ? [{ type: 'text' as const, text: ctx }] : [])] }
     messages.push(userMsg); save(userMsg)
   } else if (messages[messages.length - 1]?.role !== 'user') { emit({ t: 'done' }); return }
 
   const names = nameLookup(db)
-  // congelado por conversa: o Opus prende os blocos de raciocínio ao system prompt em que nasceram.
+  // congelado por conversa (um por modo): o raciocínio fica preso ao system prompt em que nasceu, e o cache também.
   // Memória e perfil novos entram nas próximas conversas.
-  let system = db.prepare(`SELECT system_prompt FROM chat WHERE id = ?`).pluck().get(chatId) as string | null
+  const column = mode === 'rapido' ? 'system_prompt_quick' : 'system_prompt'
+  let system = db.prepare(`SELECT ${column} FROM chat WHERE id = ?`).pluck().get(chatId) as string | null
   if (!system) {
-    system = systemPrompt(db)
-    db.prepare(`UPDATE chat SET system_prompt = ? WHERE id = ?`).run(system, chatId)
+    system = mode === 'rapido' ? quickSystemPrompt(db) : systemPrompt(db)
+    db.prepare(`UPDATE chat SET ${column} = ? WHERE id = ?`).run(system, chatId)
   }
+  const cfg = MODES[mode]
   try {
-    for (let step = 0; step < MAX_STEPS; step++) {
-      const stream = client.beta.messages.stream({
-        model: MODEL,
-        max_tokens: 64000,
-        betas: ['server-side-fallback-2026-07-01', 'thinking-binding-controls-2026-08-01'],
-        // conversas de antes do system congelado: descarta o raciocínio antigo em vez de dar 400
-        thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } },
-        fallbacks: 'default',
-        output_config: { effort: 'high' },
-        cache_control: { type: 'ephemeral' },
+    for (let step = 0; step < cfg.maxSteps; step++) {
+      // trocar de modo ou de modelo no meio da conversa é seguro: a API descarta o raciocínio que o modelo
+      // novo não lê (drop_block), em vez de dar erro
+      const common = {
+        model: viaKith ? cfg.kith : cfg.own,
+        thinking: { type: 'adaptive' as const, block_binding: { prefix_mismatch_behavior: 'drop_block' as const } },
+        output_config: { effort: cfg.effort },
+        cache_control: { type: 'ephemeral' as const },
         system,
-        tools: [...TOOLS, { type: 'web_search_20260209', name: 'web_search', max_uses: MAX_WEB_SEARCHES }],
         messages,
-      }, { signal })
+      }
+      const stream = mode === 'rapido'
+        // rápido: Haiku, só as ferramentas locais, sem web (o Haiku não tem fallback no servidor)
+        ? client.beta.messages.stream({ ...common, max_tokens: 16000, betas: ['thinking-binding-controls-2026-08-01'], tools: TOOLS }, { signal })
+        : client.beta.messages.stream({
+          ...common,
+          max_tokens: 64000,
+          betas: ['server-side-fallback-2026-07-01', 'thinking-binding-controls-2026-08-01'],
+          fallbacks: 'default',
+          tools: [...TOOLS, { type: 'web_search_20260209', name: 'web_search', max_uses: MAX_WEB_SEARCHES }],
+        }, { signal })
       stream.on('streamEvent', (ev) => {
         if (ev.type === 'content_block_start' && ev.content_block.type === 'server_tool_use') {
           emit({ t: 'tool', id: ev.content_block.id, name: ev.content_block.name, label: TOOL_LABEL[ev.content_block.name] ?? ev.content_block.name, detail: null })
@@ -186,7 +204,7 @@ export async function runChat(db: DB, chatId: number | null, text: string | null
       const msg = await stream.finalMessage()
       const assistant: Msg = { role: 'assistant', content: msg.content }
       // consumo da chamada (tokens novos, lidos e gravados no cache, buscas) pra medir o custo por pergunta
-      messages.push(assistant); save(assistant, { ...msg.usage, model: msg.model, via: viaKith ? 'kith' : 'own' }); emit({ t: 'saved' })
+      messages.push(assistant); save(assistant, { ...msg.usage, model: msg.model, via: viaKith ? 'kith' : 'own', mode }); emit({ t: 'saved' })
 
       // busca na web (servidor): mostra o termo e marca como feita
       for (const b of msg.content) {
@@ -251,7 +269,8 @@ export function toUiTurns(db: DB, messages: Msg[]): UiTurn[] {
   for (const m of messages) {
     const blocks = typeof m.content === 'string' ? [{ type: 'text' as const, text: m.content }] : m.content ?? []
     if (m.role === 'user') {
-      const text = blocks.filter((b) => b.type === 'text').map((b) => (b as { text: string }).text).join('\n')
+      // o contexto que o modo rápido busca no Mac vai junto da pergunta, mas não aparece na tela
+      const text = blocks.filter((b) => b.type === 'text' && !(b as { text: string }).text.startsWith(CONTEXT_TAG)).map((b) => (b as { text: string }).text).join('\n')
       if (text) turns.push({ role: 'user', text })
       continue
     }
