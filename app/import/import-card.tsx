@@ -1,10 +1,11 @@
 'use client'
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
-import { ArrowsClockwise, CaretDown, GearSix, WarningCircle } from '@phosphor-icons/react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowsClockwise, CaretDown, FileArrowDown, GearSix, WarningCircle } from '@phosphor-icons/react'
+import { GlidePillTabs } from '@/components/microkit/glide-pill-tabs'
 import './import.css'
 
-type Last = { at: string; status: string; stats: Record<string, number>; errors: { msg: string }[]; path: string } | null
+export type Last = { at: string; status: string; stats: Record<string, number>; errors: { msg: string }[]; path: string } | null
 export type Source = { key: string; logo: string; label: string; hint: string; placeholder: string; brand: string }
 
 /** Nome humano de cada contador do importador (o que não estiver aqui aparece cru). */
@@ -24,6 +25,70 @@ const HIDDEN = new Set(['me_detected', 'me_emails', 'self_detected', 'contacts']
 /** O que entra no resumo de uma linha, em ordem de preferência. */
 const SUMMARY = ['threads', 'interactions', 'connections', 'messages', 'dm_messages', 'mutual', 'meetings', 'emails_sent', 'groups', 'cards']
 
+// Como conseguir os dados de cada fonte: passos numerados, um conjunto por jeito de importar.
+// O último passo é a ação: soltar o arquivo aqui (ou clicar pra escolher) ou conectar o WhatsApp Desktop.
+type Method = { id: string; label: string; steps: React.ReactNode[]; finish: 'drop' | 'desktop'; drop?: string; accept?: string }
+// abre direto em Ajustes do Sistema › Privacidade e Segurança › Acesso Total ao Disco
+const DISK_ACCESS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles'
+const ext = (href: string, text: string) => <a href={href} target="_blank" rel="noreferrer">{text}</a>
+const GUIDES: Record<string, Method[]> = {
+  whatsapp: [
+    { id: 'desktop', label: 'WhatsApp Desktop · automático', finish: 'desktop', steps: [
+      <>Instale o {ext('https://www.whatsapp.com/download', 'WhatsApp pro Mac')} e entre com o QR code do celular.</>,
+      <>Espere as conversas sincronizarem. Na primeira vez, pode levar alguns minutos.</>,
+      <>Dê <b>Acesso Total ao Disco</b> pro Kith: {ext(DISK_ACCESS, 'abra os Ajustes')}, ligue o Kith na lista (se ele não aparecer, clique em + e escolha o Kith em Aplicativos) e reabra o Kith quando o Mac pedir. É o que deixa ele ler as conversas no seu Mac.</>,
+    ] },
+    { id: 'export', label: 'Exportar conversa · uma por vez', finish: 'drop', drop: 'Solte aqui o .zip da conversa (dá pra soltar vários)', accept: '.zip,.txt', steps: [
+      <>No celular, abra a conversa, toque no nome e em <b>Exportar conversa</b> › <b>Sem mídia</b>.</>,
+      <>Mande o .zip pro Mac, por AirDrop ou email.</>,
+    ] },
+  ],
+  linkedin: [
+    { id: 'zip', label: 'Arquivo do LinkedIn', finish: 'drop', drop: 'Solte aqui o .zip do LinkedIn (ou a pasta extraída)', accept: '.zip', steps: [
+      <>No LinkedIn, vá em <b>Configurações › Privacidade dos dados › Obter uma cópia dos seus dados</b>.</>,
+      <>Escolha <b>o arquivo maior</b> (traz conexões e mensagens) e peça. O link chega por email em até 24 horas.</>,
+    ] },
+  ],
+  instagram: [
+    { id: 'zip', label: 'Arquivo do Instagram', finish: 'drop', drop: 'Solte aqui o .zip do Instagram (ou a pasta extraída)', accept: '.zip', steps: [
+      <>No Instagram, abra <b>Central de Contas › Suas informações e permissões › Baixar suas informações</b>.</>,
+      <>Peça <b>todo o período</b> no formato <b>JSON</b>. O link chega por email em algumas horas, às vezes dias.</>,
+    ] },
+  ],
+  google: [
+    { id: 'takeout', label: 'Google Takeout', finish: 'drop', drop: 'Solte aqui os .zip do Takeout, todos de uma vez (ou a pasta extraída)', accept: '.zip', steps: [
+      <>Abra o {ext('https://takeout.google.com', 'Google Takeout')} e clique em <b>Desmarcar tudo</b>.</>,
+      <>Marque <b>Contatos</b>, <b>Agenda</b> e <b>Gmail</b> e crie a exportação. O link chega por email. Do Gmail, o Kith só lê quem mandou, pra quem e quando.</>,
+    ] },
+  ],
+  vcard: [
+    { id: 'vcf', label: 'Contatos do Mac', finish: 'drop', drop: 'Solte aqui o arquivo .vcf', accept: '.vcf', steps: [
+      <>No Mac, abra o app <b>Contatos</b> (ele já traz os contatos do iPhone pelo iCloud).</>,
+      <>Selecione todos (⌘A) e vá em <b>Arquivo › Exportar › Exportar vCard</b>. Pra levar as fotos, ligue <b>Exportar fotos</b> nos Ajustes do Contatos, em vCard.</>,
+    ] },
+  ],
+}
+
+// App de Mac: a ponte do preload (desktop/preload.cjs) dá o caminho real do arquivo solto, pra ler no lugar.
+type KithDesktop = { pathForFile?: (file: File) => string }
+const desktop = () => (globalThis as unknown as { kithDesktop?: KithDesktop }).kithDesktop
+
+/** Arquivos de um item solto (pasta inteira, recursiva), com o caminho relativo de cada um. */
+async function collect(entry: FileSystemEntry, prefix = ''): Promise<{ file: File; rel: string }[]> {
+  if (entry.isFile) {
+    const file = await new Promise<File>((res, rej) => (entry as FileSystemFileEntry).file(res, rej))
+    return [{ file, rel: prefix + entry.name }]
+  }
+  const reader = (entry as FileSystemDirectoryEntry).createReader()
+  const all: FileSystemEntry[] = []
+  for (;;) {
+    const batch = await new Promise<FileSystemEntry[]>((res, rej) => reader.readEntries(res, rej))
+    if (!batch.length) break
+    all.push(...batch)
+  }
+  return (await Promise.all(all.map((e) => collect(e, `${prefix}${entry.name}/`)))).flat()
+}
+
 const compact = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 })
 const full = (n: number) => n.toLocaleString('pt-BR')
 
@@ -36,16 +101,55 @@ function ago(iso: string) {
   return rtf.format(-Math.round(s / (86400 * 30)), 'month')
 }
 
+/** A altura do card acompanha o conteúdo deslizando (trocar de aba, abrir o caminho, mensagens), em vez de pular. */
+function useSmoothHeight(outer: React.RefObject<HTMLElement | null>, inner: React.RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const box = outer.current, body = inner.current
+    if (!box || !body) return
+    const chrome = box.offsetHeight - body.offsetHeight // padding + borda do card
+    let last = body.offsetHeight
+    let anim: Animation | null = null
+    // o observador roda depois do layout e antes da pintura: o salto de altura nunca chega à tela
+    const ro = new ResizeObserver(() => {
+      const next = body.offsetHeight
+      if (Math.abs(next - last) < 1) return
+      const from = anim ? box.offsetHeight : last + chrome // no meio de outra animação, parte de onde ela está
+      last = next
+      anim?.cancel()
+      anim = null
+      box.style.overflow = ''
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      box.style.overflow = 'clip' // só enquanto anima: o conteúdo novo não vaza pela borda de baixo
+      const a = box.animate([{ height: `${from}px` }, { height: `${next + chrome}px` }], { duration: 340, easing: 'cubic-bezier(.32, .72, 0, 1)' })
+      anim = a
+      a.finished.then(() => { if (anim === a) { anim = null; box.style.overflow = '' } }, () => {})
+    })
+    ro.observe(body)
+    return () => { ro.disconnect(); anim?.cancel() }
+  }, [outer, inner])
+}
+
 export default function ImportCard({ source, count, last }: { source: Source; count: number; last: Last }) {
   const router = useRouter()
   const [path, setPath] = useState(last?.path && source.key !== 'whatsapp' ? last.path : '')
   const [me, setMe] = useState('')
   const [busy, setBusy] = useState(false)
   const [details, setDetails] = useState(false)
-  const [config, setConfig] = useState(!last)
+  const [config, setConfig] = useState(false)
+  const methods = GUIDES[source.key] ?? []
+  const [methodId, setMethodId] = useState(methods[0]?.id)
+  const method = methods.find((m) => m.id === methodId) ?? methods[0]
   const wrap = useRef<HTMLDivElement>(null)
   const errWrap = useRef<HTMLDivElement>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const card = useRef<HTMLDivElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  useSmoothHeight(card, body)
   const [errOpen, setErrOpen] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const [msg, setMsgState] = useState<{ text: string; code?: string } | null>(null)
+  const setMsg = (text: string | null, code?: string) => setMsgState(text ? { text, code } : null)
+  const dragDepth = useRef(0)
   useEffect(() => {
     if (!errOpen) return
     const out = (e: PointerEvent) => { if (!errWrap.current?.contains(e.target as Node)) setErrOpen(false) }
@@ -62,25 +166,82 @@ export default function ImportCard({ source, count, last }: { source: Source; co
     return () => { document.removeEventListener('pointerdown', out); document.removeEventListener('keydown', esc) }
   }, [details])
 
-  async function run(p: string) {
-    setBusy(true)
+  async function run(input: { path?: string; paths?: string[]; uploadId?: string }) {
+    setBusy(true); setMsg(null)
     try {
-      const r = await fetch('/api/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: source.key, path: p, me }) })
-      if (!r.ok) alert(await r.text())
+      const r = await fetch('/api/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: source.key, ...input, me }) })
+      if (!r.ok) {
+        const body = (await r.json().catch(() => null)) as { error?: string; code?: string } | null
+        setMsg(body?.error ?? 'não deu pra importar', body?.code)
+      }
       router.refresh()
     } finally {
       setBusy(false)
     }
   }
 
+  /** No app de Mac: lê os arquivos no lugar. Devolve false se não estiver no app (aí sobe pro servidor local). */
+  function runFromPaths(files: File[]) {
+    const pathFor = desktop()?.pathForFile
+    if (!pathFor) return false
+    const paths = files.map((f) => { try { return pathFor(f) } catch { return '' } }).filter(Boolean)
+    if (!paths.length) return false
+    void run({ paths })
+    return true
+  }
+
+  async function uploadAndRun(list: Promise<{ file: File; rel: string }[]>) {
+    setBusy(true); setMsg('lendo os arquivos…')
+    try {
+      const files = await list
+      const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 20)
+      for (let i = 0; i < files.length; i++) {
+        setMsg(`enviando ${i + 1} de ${files.length}…`)
+        const r = await fetch(`/api/import/upload?id=${id}&rel=${encodeURIComponent(files[i].rel)}`, { method: 'POST', body: files[i].file })
+        if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? 'não deu pra enviar')
+      }
+      setBusy(false)
+      await run({ uploadId: id })
+    } catch (err) {
+      setMsg((err as Error).message)
+      setBusy(false)
+    }
+  }
+
+  // arrastar e soltar (no card inteiro) e escolher pelo clique
+  function onDrop(e: React.DragEvent) {
+    e.preventDefault()
+    dragDepth.current = 0; setDragging(false)
+    if (busy) return
+    if (runFromPaths(Array.from(e.dataTransfer.files))) return
+    // (os itens precisam ser lidos agora, antes de qualquer await)
+    const entries = Array.from(e.dataTransfer.items).map((i) => i.webkitGetAsEntry?.()).filter((x): x is FileSystemEntry => !!x)
+    if (entries.length) void uploadAndRun(Promise.all(entries.map((en) => collect(en))).then((l) => l.flat()))
+  }
+  function onPick(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? [])
+    e.target.value = ''
+    if (!files.length || busy) return
+    if (runFromPaths(files)) return
+    void uploadAndRun(Promise.resolve(files.map((file) => ({ file, rel: file.name }))))
+  }
+  const dragProps = {
+    onDragEnter: (e: React.DragEvent) => { if (!e.dataTransfer.types.includes('Files')) return; e.preventDefault(); dragDepth.current++; setDragging(true) },
+    onDragOver: (e: React.DragEvent) => { if (!e.dataTransfer.types.includes('Files')) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy' },
+    onDragLeave: () => { dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDragging(false) },
+    onDrop,
+  }
+
   const state = !last ? 'off' : last.status === 'ok' ? 'on' : last.status === 'failed' ? 'failed' : 'warn'
   const stateLabel = { off: 'desligado', on: 'ativo', warn: 'com erros', failed: 'falhou' }[state]
   const stats = last ? Object.entries(last.stats).filter(([k, v]) => v && !HIDDEN.has(k)) : []
   const summary = SUMMARY.filter((k) => last?.stats[k]).slice(0, 2)
-  const canRun = source.key === 'whatsapp' || !!path
+  const resync = !!last && source.key !== 'whatsapp' && !!path // reimporta do mesmo lugar da última vez
 
   return (
-    <div className="ki-card" data-state={state} style={{ ['--brand' as string]: source.brand }}>
+    <div ref={card} className="ki-card" data-state={state} data-drag={dragging || undefined} style={{ ['--brand' as string]: source.brand }} {...dragProps}>
+      {dragging && <div className="ki-dropping" aria-hidden><FileArrowDown size={22} weight="duotone" />solte pra atualizar o {source.label}</div>}
+      <div ref={body} className="ki-card__body">
       <div className="ki-head">
         <span className="ki-logo"><img src={`/logos/${source.logo}`} alt="" /></span>
         <div className="min-w-0 flex-1">
@@ -91,6 +252,50 @@ export default function ImportCard({ source, count, last }: { source: Source; co
         </div>
         <span className="ki-status"><span className="ki-dot" />{stateLabel}</span>
       </div>
+
+      {method && (
+        <div className="ki-guide">
+          <div className="ki-guide__top">
+            <span className="ki-guide__title">como importar</span>
+            {methods.length > 1 && (
+              <GlidePillTabs ariaLabel="Jeito de importar" value={method.id} onChange={setMethodId} options={methods.map((m) => ({ key: m.id, label: m.label }))} />
+            )}
+          </div>
+          <ol className="ki-steps">
+            {method.steps.map((st, i) => (
+              <li key={i} className="ki-step"><span className="ki-step__n">{i + 1}</span><div className="ki-step__body">{st}</div></li>
+            ))}
+            <li className="ki-step ki-step--do">
+              <span className="ki-step__n">{method.steps.length + 1}</span>
+              <div className="ki-step__body">
+                {method.finish === 'desktop' ? (
+                  <button disabled={busy} onClick={() => run({ path: '' })} className="btn btn-primary gap-2">
+                    <ArrowsClockwise size={14} weight="bold" className={busy ? 'animate-spin' : ''} />
+                    {busy ? 'importando…' : last ? 'sincronizar o WhatsApp Desktop' : 'conectar WhatsApp Desktop'}
+                  </button>
+                ) : (
+                  <button type="button" className="ki-drop" disabled={busy} onClick={() => fileInput.current?.click()}>
+                    <FileArrowDown size={20} weight="duotone" />
+                    <span><b>{busy ? 'importando…' : method.drop}</b><small>ou clique pra escolher o arquivo</small></span>
+                  </button>
+                )}
+                {method.finish === 'drop' && <input ref={fileInput} type="file" multiple accept={method.accept} hidden onChange={onPick} />}
+              </div>
+            </li>
+          </ol>
+        </div>
+      )}
+
+      {msg && (msg.code === 'needs_disk_access' ? (
+        <div className="ki-alert" role="alert">
+          <WarningCircle size={18} weight="fill" />
+          <div>
+            <p>{msg.text}</p>
+            <p className="ki-alert__how">Nos Ajustes, ligue o Kith na lista (se não aparecer, clique em + e escolha o Kith em Aplicativos). O Mac vai pedir pra reabrir o Kith: depois é só tentar de novo.</p>
+            <a className="btn btn-primary" href={DISK_ACCESS} target="_blank" rel="noreferrer">abrir os Ajustes</a>
+          </div>
+        </div>
+      ) : <p className="ki-msg" role="status">{msg.text}</p>)}
 
       {last && (
         <div ref={wrap} className="ki-summary-wrap">
@@ -111,7 +316,6 @@ export default function ImportCard({ source, count, last }: { source: Source; co
         </div>
       )}
 
-
       {config && (
         <div className="ki-config">
           <p>{source.hint}</p>
@@ -119,19 +323,21 @@ export default function ImportCard({ source, count, last }: { source: Source; co
           {source.key !== 'vcard' && (
             <input value={me} onChange={(e) => setMe(e.target.value)} placeholder={source.key === 'linkedin' ? 'URL do seu perfil (opcional, autodetecta)' : source.key === 'google' ? 'seu email (opcional, autodetecta)' : 'seu nome nas conversas (opcional)'} className="field w-full !text-label" />
           )}
+          <button disabled={busy || (source.key !== 'whatsapp' && !path)} onClick={() => run({ path })} className="btn btn-primary gap-2 self-start">
+            <ArrowsClockwise size={14} weight="bold" className={busy ? 'animate-spin' : ''} />{busy ? 'importando…' : 'importar desse caminho'}
+          </button>
         </div>
       )}
 
       <div className="ki-actions">
-        <button disabled={busy || !canRun} onClick={() => run(path)} className="btn btn-primary gap-2">
-          <ArrowsClockwise size={14} weight="bold" className={busy ? 'animate-spin' : ''} />
-          {busy ? 'importando…' : last ? 'sincronizar' : source.key === 'whatsapp' ? 'conectar WhatsApp Desktop' : 'importar'}
-        </button>
-        {last && (
-          <button type="button" onClick={() => setConfig((c) => !c)} className="ki-ghost" aria-expanded={config}>
-            <GearSix size={14} weight="fill" /> {config ? 'fechar' : 'outra fonte'}
+        {resync && !config && (
+          <button disabled={busy} onClick={() => run({ path })} className="btn gap-2" title={path}>
+            <ArrowsClockwise size={14} weight="bold" className={busy ? 'animate-spin' : ''} />{busy ? 'importando…' : 'reimportar do mesmo lugar'}
           </button>
         )}
+        <button type="button" onClick={() => setConfig((c) => !c)} className="ki-ghost" aria-expanded={config}>
+          <GearSix size={14} weight="fill" /> {config ? 'fechar' : 'digitar o caminho'}
+        </button>
         {last && last.errors.length > 0 && (
           <div ref={errWrap} className="ki-err">
             <button type="button" className="ki-err__pill" onClick={() => setErrOpen((o) => !o)} aria-expanded={errOpen}>
@@ -140,6 +346,7 @@ export default function ImportCard({ source, count, last }: { source: Source; co
             {errOpen && <ul className="ki-err__pop">{last.errors.map((e, i) => <li key={i}>{e.msg}</li>)}</ul>}
           </div>
         )}
+      </div>
       </div>
     </div>
   )

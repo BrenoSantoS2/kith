@@ -1,6 +1,6 @@
 // App de Mac do Kith: sobe o servidor Next (standalone) num processo filho e abre a janela apontando pra ele.
 // Dev: KITH_DEV_URL=http://localhost:3000 pnpm desktop:dev (usa o `pnpm dev` que já está rodando).
-const { app, BrowserWindow, Menu, dialog, nativeTheme, shell, utilityProcess } = require('electron')
+const { app, autoUpdater, BrowserWindow, Menu, dialog, nativeTheme, shell, utilityProcess } = require('electron')
 const fs = require('node:fs')
 const net = require('node:net')
 const path = require('node:path')
@@ -16,6 +16,16 @@ const DEV_URL = process.env.KITH_DEV_URL
 let server = null
 let baseUrl = null
 let quitting = false
+
+// link kith://activate?license=... (botão "abrir no kith" da página /obrigado do site): ativa o plano pago.
+// No Mac o link chega pelo evento open-url, que pode vir antes do app terminar de abrir: guarda e trata depois.
+let pendingLink = null
+if (app.isPackaged) app.setAsDefaultProtocolClient('kith')
+app.on('open-url', (event, url) => {
+  event.preventDefault()
+  pendingLink = url
+  if (baseUrl) handleLink()
+})
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
@@ -34,6 +44,68 @@ async function start() {
   }
   createWindow()
   app.on('activate', focusOrCreate)
+  if (pendingLink) handleLink()
+  setupUpdates()
+}
+
+async function handleLink() {
+  const raw = pendingLink
+  pendingLink = null
+  let link
+  try { link = new URL(raw) } catch { return }
+  const action = link.hostname || link.pathname.replace(/^\/+/, '')
+  if (link.protocol !== 'kith:' || action !== 'activate') return
+  try {
+    const res = await fetch(`${baseUrl}/api/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kithLicense: link.searchParams.get('license') || '' }),
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(body.error || `erro ${res.status}`)
+    const win = BrowserWindow.getAllWindows()[0] ?? createWindow()
+    win.loadURL(`${baseUrl}/settings?ativado=1`)
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+  } catch (err) {
+    dialog.showErrorBox('Não deu pra ativar o Kith', `${err.message}\n\nCole o código de ativação em Configurações › Plano.`)
+  }
+}
+
+// Atualização automática: o autoUpdater do próprio Electron (Squirrel.Mac) lendo os Releases do GitHub
+// pelo update.electronjs.org (grátis pra repositório público; pede o .zip "-mac" + "-arm64" e app assinado).
+function setupUpdates() {
+  if (!app.isPackaged) return
+  const feed = `https://update.electronjs.org/henriquegpb/kith/${process.platform}-${process.arch}/${app.getVersion()}`
+  try {
+    autoUpdater.setFeedURL({ url: feed })
+  } catch (err) {
+    logLine(`atualização desligada: ${err.message}`)
+    return
+  }
+  autoUpdater.on('error', (err) => logLine(`atualização: ${err.message}`))
+  autoUpdater.on('update-downloaded', async (_event, _notes, name) => {
+    const { response } = await dialog.showMessageBox({
+      type: 'info',
+      buttons: ['Reiniciar agora', 'Depois'],
+      defaultId: 0,
+      cancelId: 1,
+      message: 'Tem uma versão nova do Kith',
+      detail: `${name || 'A atualização'} já foi baixada. Reinicie pra usar agora; se deixar pra depois, ela entra da próxima vez que você abrir o Kith.`,
+    })
+    if (response === 0) {
+      quitting = true
+      server?.kill()
+      autoUpdater.quitAndInstall()
+    }
+  })
+  autoUpdater.checkForUpdates()
+  setInterval(() => autoUpdater.checkForUpdates(), 4 * 60 * 60 * 1000)
+}
+
+function logLine(text) {
+  try { fs.appendFileSync(logFile(), `${new Date().toISOString()} ${text}\n`) } catch {}
 }
 
 function focusOrCreate() {
@@ -51,7 +123,7 @@ function createWindow() {
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 16, y: 14 },
     backgroundColor: dark ? '#282B2F' : '#EDEDEB', // --color-stone-200 (fundo do shell)
-    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false },
+    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, preload: path.join(__dirname, 'preload.cjs') },
   })
   win.once('ready-to-show', () => win.show())
   // a página usa isso pra abrir espaço pros botões da janela (app/layout.tsx)
@@ -64,7 +136,10 @@ function createWindow() {
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (e, url) => {
-    if (!internal(url)) { e.preventDefault(); shell.openExternal(url) }
+    if (internal(url)) return
+    e.preventDefault()
+    // arquivo solto fora da área de importar: não abre nada (nem na janela, nem no app padrão)
+    if (!url.startsWith('file:')) shell.openExternal(url)
   })
 
   win.loadURL(baseUrl)

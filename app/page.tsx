@@ -1,6 +1,10 @@
 import { redirect } from 'next/navigation'
+import { getDb } from '@/db'
 
-/** A lista de pessoas virou a visão Lista do mapa. */
+export const dynamic = 'force-dynamic'
+
+/** A lista de pessoas virou a visão Lista do mapa. Na primeira vez (nada importado ainda), começa por Importar. */
 export default function Home() {
-  redirect('/map')
+  const empty = !getDb().prepare(`SELECT 1 FROM contact LIMIT 1`).get()
+  redirect(empty ? '/import' : '/map')
 }

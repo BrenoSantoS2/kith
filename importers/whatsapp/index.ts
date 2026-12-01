@@ -9,6 +9,24 @@ import type { ImportOptions, Store } from '../shared/store'
 
 export const DEFAULT_CHATSTORAGE = path.join(os.homedir(), 'Library/Group Containers/group.net.whatsapp.WhatsApp.shared/ChatStorage.sqlite')
 
+/** Erro com código: a tela de Importar mostra o botão certo (abrir os Ajustes do Mac) em vez do texto técnico. */
+const coded = (code: string, message: string) => Object.assign(new Error(message), { code })
+
+/** O WhatsApp Desktop guarda as conversas numa pasta protegida do Mac: sem Acesso Total ao Disco, a leitura é negada. */
+function checkDesktop(file: string) {
+  try {
+    fs.accessSync(file, fs.constants.R_OK)
+    return
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code
+    if (code === 'EPERM' || code === 'EACCES') throw coded('needs_disk_access', 'O Mac não deixou o Kith ler as conversas do WhatsApp. Falta dar Acesso Total ao Disco pro Kith.')
+  }
+  const installed = ['/Applications/WhatsApp.app', path.join(os.homedir(), 'Applications/WhatsApp.app')].some((a) => fs.existsSync(a))
+  if (!installed) throw coded('whatsapp_missing', 'Não achei o WhatsApp Desktop neste Mac. Instale, entre com o QR code do celular e tente de novo.')
+  // instalado mas sem as conversas: ainda não entrou/sincronizou, ou o Mac está escondendo a pasta (sem permissão)
+  throw coded('needs_disk_access', 'Não achei as conversas do WhatsApp Desktop. Abra o WhatsApp e espere sincronizar; se já fez isso, falta dar Acesso Total ao Disco pro Kith.')
+}
+
 export function jidKind(jid: string | null | undefined): 'person' | 'lid' | 'group' | null {
   if (!jid) return null
   if (jid.endsWith('@s.whatsapp.net')) return 'person'
@@ -61,6 +79,7 @@ export function detectSelf(sessionsOf: Map<string, Set<number>>): string | null 
 
 export function importWhatsapp(store: Store, p: string, opts: ImportOptions = {}) {
   const target = p || DEFAULT_CHATSTORAGE
+  if (!p) checkDesktop(target)
   if (isDir(target)) {
     const cs = path.join(target, 'ChatStorage.sqlite')
     if (fs.existsSync(cs)) return importChatStorage(store, cs)

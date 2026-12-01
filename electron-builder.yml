@@ -8,10 +8,15 @@ directories:
   buildResources: desktop/build
 files:
   - main.cjs
+  - preload.cjs
   - package.json
   # o app Electron em si não tem dependências: tudo que roda está no servidor
   - '!node_modules{,/**/*}'
 npmRebuild: false
+# link kith://activate?license=... (botão "abrir no kith" da página /obrigado do site)
+protocols:
+  - name: Kith
+    schemes: [kith]
 # o servidor Next standalone vai inteiro em Contents/Resources/server (antes da assinatura)
 afterPack: desktop/build/after-pack.cjs
 mac:
@@ -25,8 +30,8 @@ mac:
   hardenedRuntime: true
   entitlements: desktop/build/entitlements.mac.plist
   entitlementsInherit: desktop/build/entitlements.mac.plist
-  # notarização liga quando as credenciais da Apple estiverem configuradas (ver scripts/desktop-build.mjs)
+  # notarização: o scripts/desktop-build.mjs liga quando APPLE_ID e APPLE_APP_SPECIFIC_PASSWORD estão no .env.local
   notarize: false
 dmg:
   title: Kith
-  artifactName: Kith-${version}-${arch}.${ext}
+  artifactName: Kith-${arch}.${ext}  # nome fixo: o site baixa de releases/latest/download/Kith-arm64.dmg

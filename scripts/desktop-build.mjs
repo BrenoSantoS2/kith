@@ -34,7 +34,23 @@ if (leaks.length) {
   process.exit(1)
 }
 
-run(`pnpm exec electron-builder --mac ${process.argv.slice(2).join(' ')}`)
+// Notarização: lê só as credenciais da Apple do .env.local (nunca entram no app; vão só pro electron-builder).
+// Com APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD, liga a notarização; sem elas, o app sai assinado mas não notarizado.
+const apple = appleCredentials()
+const notarize = !process.argv.includes('--dir') && apple.APPLE_ID && apple.APPLE_APP_SPECIFIC_PASSWORD
+console.log(notarize ? '\nNotarização: ligada (Apple ID do .env.local).' : '\nNotarização: desligada (sem APPLE_ID/APPLE_APP_SPECIFIC_PASSWORD no .env.local, ou build --dir).')
+run(`pnpm exec electron-builder --mac ${notarize ? '-c.mac.notarize=true ' : ''}${process.argv.slice(2).join(' ')}`, notarize ? apple : {})
+
+function appleCredentials() {
+  const file = path.join(root, '.env.local')
+  const env = { APPLE_TEAM_ID: '762379L849' }
+  if (!fs.existsSync(file)) return env
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    const m = /^\s*(APPLE_ID|APPLE_APP_SPECIFIC_PASSWORD|APPLE_TEAM_ID)\s*=\s*(.*?)\s*$/.exec(line)
+    if (m) env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2')
+  }
+  return env
+}
 
 function walk(dir) {
   const files = []

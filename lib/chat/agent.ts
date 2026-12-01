@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import type { DB } from '../../db'
-import { anthropicKey } from '../settings'
+import { anthropicKey, KITH_API, kithLicense } from '../settings'
 import { selfContext } from './self'
 import { runTool, TOOL_LABEL, TOOLS } from './tools'
 
@@ -8,8 +8,17 @@ import { runTool, TOOL_LABEL, TOOLS } from './tools'
 // Cada mensagem é guardada exatamente como veio da API (com thinking e blocos de fallback),
 // porque a conversa é reenviada inteira a cada turno.
 
-export const MODEL = 'claude-opus-5-5'
+export const MODEL = 'claude-opus-5-5' // com a chave do usuário; na IA do Kith o servidor escolhe o modelo
 const MAX_STEPS = 30
+// custo: cada resultado de ferramenta e de busca volta como entrada em todas as chamadas seguintes da conversa
+const MAX_WEB_SEARCHES = 3
+const MAX_TOOL_RESULT_CHARS = 10_000
+
+/** Corta resultados enormes de ferramenta (o maior medido tinha 65 mil caracteres) e avisa o modelo. */
+function capToolResult(text: string): string {
+  if (text.length <= MAX_TOOL_RESULT_CHARS) return text
+  return `${text.slice(0, MAX_TOOL_RESULT_CHARS)}\n…[cortado: mais ${text.length - MAX_TOOL_RESULT_CHARS} caracteres. Se precisar do resto, chame de novo com filtros mais específicos, limit menor ou offset.]`
+}
 
 export type ChatEvent =
   | { t: 'chat'; id: number; title: string }
@@ -111,9 +120,12 @@ export function isInterrupted(db: DB, chatId: number): boolean {
 
 /** text = null continua o turno interrompido, sem mensagem nova. */
 export async function runChat(db: DB, chatId: number | null, text: string | null, emit: (e: ChatEvent) => void, signal?: AbortSignal) {
+  // plano pago: IA do Kith (servidor do Kith, licença no lugar da chave); senão, a chave do próprio usuário
+  const license = kithLicense(db)
   const key = anthropicKey(db)
-  if (!key) { emit({ t: 'error', message: 'Coloque sua chave da API da Anthropic em Configurações.' }); emit({ t: 'done' }); return }
-  const client = new Anthropic({ apiKey: key })
+  if (!license && !key) { emit({ t: 'error', message: 'Ative o Kith Pro ou coloque sua chave da Anthropic em Configurações.' }); emit({ t: 'done' }); return }
+  const viaKith = !!license
+  const client = license ? new Anthropic({ apiKey: license, baseURL: `${KITH_API}/api/ai`, maxRetries: 1 }) : new Anthropic({ apiKey: key! })
   const now = () => new Date().toISOString()
 
   if (chatId == null || !db.prepare(`SELECT 1 FROM chat WHERE id = ?`).get(chatId)) {
@@ -121,8 +133,9 @@ export async function runChat(db: DB, chatId: number | null, text: string | null
     chatId = Number(db.prepare(`INSERT INTO chat(title, created_at, updated_at) VALUES (?, ?, ?)`).run(title, now(), now()).lastInsertRowid)
     emit({ t: 'chat', id: chatId, title })
   }
-  const save = (m: Msg) => {
-    db.prepare(`INSERT INTO chat_message(chat_id, role, content_json, created_at) VALUES (?, ?, ?, ?)`).run(chatId, m.role, JSON.stringify(m.content), now())
+  const save = (m: Msg, usage?: unknown) => {
+    db.prepare(`INSERT INTO chat_message(chat_id, role, content_json, created_at, usage_json) VALUES (?, ?, ?, ?, ?)`)
+      .run(chatId, m.role, JSON.stringify(m.content), now(), usage ? JSON.stringify(usage) : null)
     db.prepare(`UPDATE chat SET updated_at = ? WHERE id = ?`).run(now(), chatId)
   }
 
@@ -161,7 +174,7 @@ export async function runChat(db: DB, chatId: number | null, text: string | null
         output_config: { effort: 'high' },
         cache_control: { type: 'ephemeral' },
         system,
-        tools: [...TOOLS, { type: 'web_search_20260209', name: 'web_search', max_uses: 10 }],
+        tools: [...TOOLS, { type: 'web_search_20260209', name: 'web_search', max_uses: MAX_WEB_SEARCHES }],
         messages,
       }, { signal })
       stream.on('streamEvent', (ev) => {
@@ -172,7 +185,8 @@ export async function runChat(db: DB, chatId: number | null, text: string | null
       stream.on('text', (d) => emit({ t: 'text', d }))
       const msg = await stream.finalMessage()
       const assistant: Msg = { role: 'assistant', content: msg.content }
-      messages.push(assistant); save(assistant); emit({ t: 'saved' })
+      // consumo da chamada (tokens novos, lidos e gravados no cache, buscas) pra medir o custo por pergunta
+      messages.push(assistant); save(assistant, { ...msg.usage, model: msg.model, via: viaKith ? 'kith' : 'own' }); emit({ t: 'saved' })
 
       // busca na web (servidor): mostra o termo e marca como feita
       for (const b of msg.content) {
@@ -193,7 +207,7 @@ export async function runChat(db: DB, chatId: number | null, text: string | null
         names.see(u.input)
         emit({ t: 'tool', id: u.id, name: u.name, ...toolStep(u.name, u.input, names.map) })
         try {
-          results.push({ type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(runTool(db, u.name, u.input)) })
+          results.push({ type: 'tool_result', tool_use_id: u.id, content: capToolResult(JSON.stringify(runTool(db, u.name, u.input))) })
           emit({ t: 'tool_done', id: u.id, ok: true })
         } catch (e) {
           results.push({ type: 'tool_result', tool_use_id: u.id, content: (e as Error).message, is_error: true })
@@ -205,12 +219,18 @@ export async function runChat(db: DB, chatId: number | null, text: string | null
     }
   } catch (e) {
     if (signal?.aborted) return
-    emit({ t: 'error', message: errorText(e) })
+    emit({ t: 'error', message: errorText(e, viaKith) })
   }
   emit({ t: 'done' })
 }
 
-function errorText(e: unknown): string {
+function errorText(e: unknown, viaKith = false): string {
+  // a IA do Kith já responde em português (cota do mês, assinatura inativa, fora do ar): mostra como veio
+  if (viaKith && e instanceof Anthropic.APIError) {
+    const message = (e.error as { error?: { message?: string } } | undefined)?.error?.message
+    if (message) return message
+    if (e instanceof Anthropic.APIConnectionError) return 'Sem conexão com a IA do Kith. Confira a internet e tente de novo.'
+  }
   if (e instanceof Anthropic.AuthenticationError) return 'Chave da API inválida. Confira em Configurações.'
   if (e instanceof Anthropic.PermissionDeniedError) return 'Essa chave não tem acesso ao modelo.'
   if (e instanceof Anthropic.RateLimitError) return 'Limite de uso da API atingido. Tente de novo em instantes.'

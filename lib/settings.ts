@@ -14,3 +14,11 @@ export function setSetting(db: DB, key: string, value: string | null) {
 export const anthropicKey = (db: DB) => getSetting(db, 'anthropic_api_key') ?? process.env.ANTHROPIC_API_KEY ?? null
 
 export const maskKey = (k: string | null) => (k ? `${k.slice(0, 10)}…${k.slice(-4)}` : null)
+
+/** Servidor do Kith (assinatura e IA do Kith). KITH_API_URL troca pra testar outro deploy. */
+export const KITH_API = (process.env.KITH_API_URL || 'https://kithapp.co').replace(/\/$/, '')
+
+/** Licença do plano pago (Pro/Max), que chega pelo link kith://activate ou colada em Configurações. */
+export const kithLicense = (db: DB) => getSetting(db, 'kith_license')
+
+export const isLicense = (s: string) => /^k1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(s)

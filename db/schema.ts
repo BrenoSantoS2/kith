@@ -241,7 +241,8 @@ CREATE TABLE IF NOT EXISTS chat_message (
   chat_id INTEGER NOT NULL REFERENCES chat(id) ON DELETE CASCADE,
   role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
   content_json TEXT NOT NULL,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  usage_json TEXT -- consumo da chamada (só mensagens do assistente), pra medir custo por pergunta
 );
 CREATE INDEX IF NOT EXISTS chat_message_chat ON chat_message(chat_id, id);
 `
