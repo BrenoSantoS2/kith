@@ -1,0 +1,5 @@
+{"participants": [{"name": "JoÃ£o Silva"}, {"name": "VocÃª Mesmo"}],
+ "messages": [
+  {"sender_name": "VocÃª Mesmo", "timestamp_ms": 1700000300000, "content": "oi"},
+  {"sender_name": "JoÃ£o Silva", "timestamp_ms": 1700000200000, "content": "olÃ¡"}
+ ], "title": "JoÃ£o Silva", "thread_path": "inbox/joaosilva_123"}

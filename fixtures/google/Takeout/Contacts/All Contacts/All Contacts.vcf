@@ -1,0 +1,15 @@
+BEGIN:VCARD
+VERSION:3.0
+FN:Ana Ribeiro
+N:Ribeiro;Ana;;;
+EMAIL;TYPE=INTERNET:ana@nubank.com.br
+EMAIL;TYPE=INTERNET:ana.ribeiro@gmail.com
+TEL;TYPE=CELL:+55 11 98888-7777
+PHOTO:https://lh3.googleusercontent.com/contacts/foto-fake
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+FN:Bruno Costa
+N:Costa;Bruno;;;
+TEL;TYPE=CELL:+55 21 97777-6666
+END:VCARD

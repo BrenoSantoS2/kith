@@ -1,0 +1,16 @@
+/* Revisar: ações e linhas que se recolhem (o botão de confirmar está em app/status-button). */
+/* par de ações: o "não" sai e o confirmar cresce no lugar dele */
+.kr-actions { display: flex; width: 196px; flex-shrink: 0; }
+.kr-actions .ksb { flex: 1 1 auto; min-width: 0; }
+.kr-no { display: inline-flex; width: 74px; margin-left: 8px; flex-shrink: 0; overflow: hidden; transition: width 450ms cubic-bezier(.16,1,.3,1), margin 450ms cubic-bezier(.16,1,.3,1), opacity 200ms ease; }
+.kr-no > button { width: 74px; flex-shrink: 0; }
+.kr-actions[data-busy] .kr-no { width: 0; margin-left: 0; opacity: 0; }
+
+/* linha que se recolhe (altura -> 0) enquanto o conteúdo some */
+.kr-row { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 460ms cubic-bezier(.16,1,.3,1) 60ms, opacity 280ms ease; }
+.kr-row > div { min-height: 0; overflow: hidden; }
+.kr-row[data-closing] { grid-template-rows: 0fr; opacity: 0; pointer-events: none; }
+.kr-row:last-child > div > .kr-inner { border-bottom: 0; }
+.kr-fade { transition: opacity 260ms ease, filter 260ms ease; }
+.kr-fade[data-out] { opacity: 0; filter: blur(1px); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .kr-row, .kr-no, .kr-fade { transition: none; } }

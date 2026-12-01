@@ -1,0 +1,67 @@
+BEGIN:VCALENDAR
+PRODID:-//Google Inc//Google Calendar 70.9054//EN
+VERSION:2.0
+X-WR-CALNAME:eu@exemplo.com
+X-WR-TIMEZONE:America/Sao_Paulo
+BEGIN:VEVENT
+DTSTART:20240110T150000Z
+DTEND:20240110T160000Z
+UID:evt-1@google.com
+ORGANIZER;CN=Eu:mailto:eu@exemplo.com
+ATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED;CN=Ana
+  Ribeiro;X-NUM-GUESTS=0:mailto:ana@nubank.com.br
+ATTENDEE;CUTYPE=RESOURCE;PARTSTAT=ACCEPTED;CN=Sala 3:mailto:c_123@resource.calendar.google.com
+ATTENDEE;PARTSTAT=ACCEPTED;CN=Eu:mailto:eu@exemplo.com
+SUMMARY:assunto que não deve ser importado
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:lembrete
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+DTSTART;TZID=America/Sao_Paulo:20240215T090000
+UID:evt-2@google.com
+ORGANIZER;CN="Silva, Carla":mailto:carla@btgpactual.com
+ATTENDEE;PARTSTAT=ACCEPTED;CN="Silva, Carla":mailto:carla@btgpactual.com
+ATTENDEE;PARTSTAT=ACCEPTED;CN=Eu:mailto:eu@exemplo.com
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20240301T120000Z
+UID:evt-3@google.com
+STATUS:CANCELLED
+ORGANIZER:mailto:eu@exemplo.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:cancelado@x.com
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20240302T120000Z
+UID:evt-4@google.com
+ORGANIZER:mailto:chefe@x.com
+ATTENDEE;PARTSTAT=DECLINED:mailto:eu@exemplo.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:recusado@x.com
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20240303T120000Z
+UID:evt-5@google.com
+ORGANIZER:mailto:eu@exemplo.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:p0@allhands.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:p1@allhands.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:p2@allhands.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:p3@allhands.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:p4@allhands.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:p5@allhands.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:p6@allhands.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:p7@allhands.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:p8@allhands.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:p9@allhands.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:p10@allhands.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:p11@allhands.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:p12@allhands.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:p13@allhands.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:p14@allhands.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:p15@allhands.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:p16@allhands.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:p17@allhands.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:p18@allhands.com
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:p19@allhands.com
+END:VEVENT
+END:VCALENDAR

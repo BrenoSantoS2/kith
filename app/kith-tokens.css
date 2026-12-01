@@ -1,0 +1,103 @@
+/* Kith design tokens — ver DESIGN.md pra regras de uso. */
+@theme {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --color-stone-50: #FBFBFA;   /* superfície */
+  --color-stone-100: #F4F4F2;  /* fundo da página */
+  --color-stone-200: #EDEDEB;  /* cabeçalho de tabela/painel */
+  --color-ink: #1B1E21;
+  --color-metal-600: #5B6168;
+  --color-metal-700: #3B4046;
+  --color-metal-800: #2B2F34;
+  --color-steel: #63707C;
+  --color-border: #D3D5D8;
+  --color-border-strong: #C4C7CB;
+  --color-line: #E1E2E4;
+  --color-signal: #2EC4DA;
+  --color-on-dark: #F0F0EE;
+  --color-on-dark-muted: #DCE0E3;
+  --color-paper: #FFFFFF;            /* balão de chat, papel por cima do fundo */
+  --color-dot: rgb(91 97 104 / 0.18); /* grade de pontos do fundo */
+  --color-dot-mid: #8E959C;          /* conhecido no canvas de pessoas */
+  --color-dot-light: #C9CCD0;        /* periferia no canvas de pessoas */
+  --color-danger: #8A2B2B;
+  --color-danger-bg: #FBECEC;
+  --color-danger-border: #F0CFCF;
+  --color-mark: rgb(154 154 154);    /* contorno da marca */
+  --color-mark-glare: rgb(231 231 231); /* brilho que segue o cursor */
+
+  --text-display: 168px;  --text-display--line-height: 0.9;  --text-display--letter-spacing: -0.05em;
+  --text-title: 32px;     --text-title--line-height: 1.15;   --text-title--letter-spacing: -0.03em;
+  --text-lead: 24px;      --text-lead--line-height: 1.25;    --text-lead--letter-spacing: -0.03em;
+  --text-item: 20px;      --text-item--line-height: 1.3;     --text-item--letter-spacing: -0.02em;
+  --text-body: 17px;      --text-body--line-height: 1.5;
+  --text-label: 13px;     --text-label--line-height: 1.4;
+
+  --radius-sm: 4px;
+  --radius-md: 16px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --radius-pill: 9999px;
+
+  --shadow-panel: 0 1px 0 rgb(255 255 255 / 0.8) inset, 0 1px 2px rgb(27 30 33 / 0.04), 0 8px 24px -12px rgb(27 30 33 / 0.08);
+  --shadow-dark: 0 1px 0 rgb(255 255 255 / 0.12) inset, 0 12px 32px -12px rgb(27 30 33 / 0.45);
+}
+
+/* Tema escuro: as mesmas variáveis, com a escala invertida. Os preenchimentos "metal" (botão principal,
+   card você, chip de próximo) viram claros com texto escuro. data-theme é resolvido antes da pintura
+   (layout.tsx): escolha salva, ou o sistema. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-stone-50: #1D1F22;
+  --color-stone-100: #141618;
+  --color-stone-200: #282B2F;
+  --color-ink: #ECEDEE;
+  --color-metal-600: #959BA2;
+  --color-metal-700: #C7CBCF;
+  --color-metal-800: #E2E4E6;
+  --color-steel: #A7AEB5;
+  --color-border: #2E3236;
+  --color-border-strong: #3C4146;
+  --color-line: #26292D;
+  --color-on-dark: #141618;
+  --color-on-dark-muted: #3E444A;
+  --color-paper: #24272B;
+  --color-dot: rgb(255 255 255 / 0.07);
+  --color-dot-mid: #6B727A;
+  --color-dot-light: #3A3F45;
+  --color-danger: #F2A7A7;
+  --color-danger-bg: #2E1C1C;
+  --color-danger-border: #4A2A2A;
+  --color-mark: rgb(30 30 30);
+  --color-mark-glare: rgb(116 116 116);
+  /* sem o filete claro em cima (o brilho inset do tema claro fica feio no escuro) */
+  --shadow-panel: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5);
+  --shadow-dark: 0 12px 32px -12px rgb(0 0 0 / 0.6);
+}
+/* as classes shadow-* do Tailwind copiam o valor no build: no escuro, apontam pra variável */
+:root[data-theme='dark'] .shadow-panel { box-shadow: var(--shadow-panel); }
+:root[data-theme='dark'] .shadow-dark, :root[data-theme='dark'] .btn-primary { box-shadow: var(--shadow-dark); }
+
+@utility bg-dotgrid {
+  background-color: var(--color-stone-100);
+  background-image: radial-gradient(circle, var(--color-dot) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+@utility bg-metal {
+  background-image: linear-gradient(160deg, var(--color-steel), var(--color-metal-800));
+}
+
+/* filete turquesa no topo do card escuro de destaque */
+@utility signal-hairline {
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 24px auto 24px;
+    height: 2px;
+    border-radius: 0 0 2px 2px;
+    background: var(--color-signal);
+  }
+}

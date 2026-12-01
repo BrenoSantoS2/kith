@@ -1,0 +1,7 @@
+Notes:
+"When exporting your connection data, you may notice that some of the email addresses are missing. You will only see email addresses for connections who have allowed their connections to see or download their email address using this setting https://www.linkedin.com/psettings/privacy/email. You can learn more here https://www.linkedin.com/help/linkedin/answer/261"
+
+First Name,Last Name,URL,Email Address,Company,Position,Connected On
+Ana,Ribeiro,https://www.linkedin.com/in/ana-ribeiro/,ana@example.com,Nubank,Engenheira,15 Mar 2021
+Bruno,Costa,https://www.linkedin.com/in/brunocosta?trk=abc,,"Itaú, S.A.",Analista,02 Jan 2020
+Conceição,Araújo,https://www.linkedin.com/in/conceicao,,,,10 Oct 2019

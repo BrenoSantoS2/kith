@@ -1,0 +1,83 @@
+From 111@xxx Mon Jan 01 00:00:00 +0000 2024
+X-GM-THRID: 111
+X-Gmail-Labels: Sent
+From: Eu <eu@exemplo.com>
+To: Ana Ribeiro <ana@nubank.com.br>
+Date: Wed, 10 Jan 2024 18:00:00 -0300
+Message-ID: <m1@x>
+Subject: assunto secreto
+
+Oi Ana
+
+From aqui no corpo que nao e separador
+>From escapado
+
+From 222@xxx Mon Jan 01 00:00:00 +0000 2024
+X-GM-THRID: 222
+X-Gmail-Labels: Inbox
+From: =?UTF-8?B?Q2FybGEgU2lsdmEgw4lsZGVy?= <carla@btgpactual.com>
+To: eu@exemplo.com
+Date: Thu, 15 Feb 2024 10:00:00 +0000
+Message-ID: <m2@x>
+Subject: assunto secreto
+
+corpo
+
+From 333@xxx Mon Jan 01 00:00:00 +0000 2024
+X-GM-THRID: 333
+X-Gmail-Labels: Inbox
+From: Loja <news@loja.com>
+To: eu@exemplo.com
+List-Unsubscribe: <mailto:sair@loja.com>
+Date: Fri, 16 Feb 2024 10:00:00 +0000
+Message-ID: <m3@x>
+Subject: assunto secreto
+
+promo
+
+From 444@xxx Mon Jan 01 00:00:00 +0000 2024
+X-GM-THRID: 444
+X-Gmail-Labels: Inbox
+From: App <no-reply@app.com>
+To: eu@exemplo.com
+Date: Fri, 16 Feb 2024 11:00:00 +0000
+Message-ID: <m4@x>
+Subject: assunto secreto
+
+codigo
+
+From 555@xxx Mon Jan 01 00:00:00 +0000 2024
+X-GM-THRID: 555
+X-Gmail-Labels: Sent
+From: Eu <eu@exemplo.com>
+To: pessoa0@x.com, pessoa1@x.com, pessoa2@x.com, pessoa3@x.com, pessoa4@x.com, pessoa5@x.com, pessoa6@x.com, pessoa7@x.com, pessoa8@x.com, pessoa9@x.com, pessoa10@x.com, pessoa11@x.com
+Date: Sat, 17 Feb 2024 10:00:00 +0000
+Message-ID: <m5@x>
+Subject: assunto secreto
+
+convite
+
+From 666@xxx Mon Jan 01 00:00:00 +0000 2024
+X-GM-THRID: 666
+X-Gmail-Labels: Spam
+From: Golpe <golpe@spam.com>
+To: eu@exemplo.com
+Date: Sat, 17 Feb 2024 12:00:00 +0000
+Message-ID: <m6@x>
+Subject: assunto secreto
+
+golpe
+
+From 777@xxx Mon Jan 01 00:00:00 +0000 2024
+X-GM-THRID: 777
+X-Gmail-Labels: Sent,Important
+From: Eu <eu@exemplo.com>
+To: "Souza, Diego" <diego@startup.io>
+Cc:
+ Ana <ana.ribeiro@gmail.com>
+Date: Sun, 18 Feb 2024 09:00:00 -0300
+Message-ID: <m7@x>
+Subject: assunto secreto
+
+oi
+
