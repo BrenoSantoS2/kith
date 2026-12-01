@@ -17,7 +17,8 @@ let server = null
 let baseUrl = null
 let quitting = false
 
-// link kith://activate?license=... (botão "abrir no kith" da página /obrigado do site): ativa o plano pago.
+// link kith://activate?license=... (botão "abrir no kith" das páginas /entrar e /obrigado do site): liga a conta
+// do Kith neste Mac. É assim que o primeiro login (com Google, no navegador) volta pro app.
 // No Mac o link chega pelo evento open-url, que pode vir antes do app terminar de abrir: guarda e trata depois.
 let pendingLink = null
 if (app.isPackaged) app.setAsDefaultProtocolClient('kith')
@@ -64,12 +65,13 @@ async function handleLink() {
     const body = await res.json().catch(() => ({}))
     if (!res.ok) throw new Error(body.error || `erro ${res.status}`)
     const win = BrowserWindow.getAllWindows()[0] ?? createWindow()
-    win.loadURL(`${baseUrl}/settings?ativado=1`)
+    // primeiro login (nada importado ainda): direto pro importar; senão, mostra o plano em Configurações
+    win.loadURL(body.firstRun ? `${baseUrl}/import` : `${baseUrl}/settings?ativado=1`)
     if (win.isMinimized()) win.restore()
     win.show()
     win.focus()
   } catch (err) {
-    dialog.showErrorBox('Não deu pra ativar o Kith', `${err.message}\n\nCole o código de ativação em Configurações › Plano.`)
+    dialog.showErrorBox('Não deu pra entrar no Kith', `${err.message}\n\nCopie o código de ativação da página do navegador e cole no app.`)
   }
 }
 

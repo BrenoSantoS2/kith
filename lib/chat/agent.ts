@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import type { DB } from '../../db'
 import { anthropicKey, KITH_API, kithLicense } from '../settings'
+import { attachedText, attachSize, historyAttachSize, MAX_CHAT_ATTACH, toBlocks, uiFiles, type Attachment, type UiFile } from './attachments'
 import { CONTEXT_TAG, prefetch, quickSystemPrompt } from './quick'
 import { selfContext } from './self'
 import { runTool, TOOL_LABEL, TOOLS } from './tools'
@@ -126,17 +127,18 @@ export function isInterrupted(db: DB, chatId: number): boolean {
 }
 
 /** text = null continua o turno interrompido, sem mensagem nova. */
-export async function runChat(db: DB, chatId: number | null, text: string | null, emit: (e: ChatEvent) => void, signal?: AbortSignal, mode: ChatMode = 'rapido') {
-  // plano pago: IA do Kith (servidor do Kith, licença no lugar da chave); senão, a chave do próprio usuário
+export async function runChat(db: DB, chatId: number | null, text: string | null, emit: (e: ChatEvent) => void, signal?: AbortSignal, mode: ChatMode = 'rapido', files: Attachment[] = []) {
+  // chave própria da Anthropic, se a pessoa colocou uma (Configurações): ela paga o uso direto, sem cota.
+  // Senão, a IA do Kith com a conta (licença no lugar da chave), na cota do plano dela (grátis, Pro ou Max).
   const license = kithLicense(db)
   const key = anthropicKey(db)
-  if (!license && !key) { emit({ t: 'error', message: 'Ative o Kith Pro ou coloque sua chave da Anthropic em Configurações.' }); emit({ t: 'done' }); return }
-  const viaKith = !!license
-  const client = license ? new Anthropic({ apiKey: license, baseURL: `${KITH_API}/api/ai`, maxRetries: 1 }) : new Anthropic({ apiKey: key! })
+  if (!license && !key) { emit({ t: 'error', message: 'Entre com a sua conta do Kith em Configurações pra usar o chat.' }); emit({ t: 'done' }); return }
+  const viaKith = !key
+  const client = viaKith ? new Anthropic({ apiKey: license!, baseURL: `${KITH_API}/api/ai`, maxRetries: 1 }) : new Anthropic({ apiKey: key! })
   const now = () => new Date().toISOString()
 
   if (chatId == null || !db.prepare(`SELECT 1 FROM chat WHERE id = ?`).get(chatId)) {
-    const title = (text ?? '').replace(/\s+/g, ' ').trim().slice(0, 70) || 'Conversa'
+    const title = (text ?? '').replace(/\s+/g, ' ').trim().slice(0, 70) || files[0]?.name || 'Conversa'
     chatId = Number(db.prepare(`INSERT INTO chat(title, created_at, updated_at) VALUES (?, ?, ?)`).run(title, now(), now()).lastInsertRowid)
     emit({ t: 'chat', id: chatId, title })
   }
@@ -157,9 +159,13 @@ export async function runChat(db: DB, chatId: number | null, text: string | null
     }
   }
   if (text != null) {
-    // modo rápido: o que a pergunta cita já vai junto, buscado no Mac (some da tela, fica no histórico)
-    const ctx = mode === 'rapido' ? prefetch(db, text) : null
-    const userMsg: Msg = { role: 'user', content: [{ type: 'text', text }, ...(ctx ? [{ type: 'text' as const, text: ctx }] : [])] }
+    // anexos: o histórico vai inteiro a cada pergunta, então o limite é da conversa (ver attachments.ts)
+    if (files.length && historyAttachSize(messages) + attachSize(files) > MAX_CHAT_ATTACH) {
+      emit({ t: 'error', message: 'Essa conversa já tem anexos demais. Comece uma conversa nova pra mandar esses arquivos.' }); emit({ t: 'done' }); return
+    }
+    // modo rápido: o que a pergunta (e os arquivos de texto) citam já vai junto, buscado no Mac (some da tela, fica no histórico)
+    const ctx = mode === 'rapido' ? prefetch(db, [text, attachedText(files).slice(0, 20_000)].filter(Boolean).join('\n')) : null
+    const userMsg: Msg = { role: 'user', content: [...toBlocks(files), ...(text ? [{ type: 'text' as const, text }] : []), ...(ctx ? [{ type: 'text' as const, text: ctx }] : [])] }
     messages.push(userMsg); save(userMsg)
   } else if (messages[messages.length - 1]?.role !== 'user') { emit({ t: 'done' }); return }
 
@@ -259,19 +265,21 @@ function errorText(e: unknown, viaKith = false): string {
 // ── histórico pra tela ─────────────────────────────────────────────────────
 
 export type UiPart = { kind: 'text'; text: string } | { kind: 'tool'; id: string; name: string; label: string; detail: string | null; done: boolean; ok: boolean }
-export type UiTurn = { role: 'user'; text: string } | { role: 'assistant'; parts: UiPart[] }
+export type UiTurn = { role: 'user'; text: string; files?: UiFile[] } | { role: 'assistant'; parts: UiPart[] }
 
-export function toUiTurns(db: DB, messages: Msg[]): UiTurn[] {
+/** chatId: pros anexos de imagem apontarem pra rota que serve o arquivo. */
+export function toUiTurns(db: DB, messages: Msg[], chatId: number | null = null): UiTurn[] {
   const turns: UiTurn[] = []
   const names = nameLookup(db)
   const failed = new Set<string>()
   for (const m of messages) if (m.role === 'user' && Array.isArray(m.content)) for (const b of m.content) if (b.type === 'tool_result' && b.is_error) failed.add(b.tool_use_id)
-  for (const m of messages) {
+  for (const [n, m] of messages.entries()) {
     const blocks = typeof m.content === 'string' ? [{ type: 'text' as const, text: m.content }] : m.content ?? []
     if (m.role === 'user') {
       // o contexto que o modo rápido busca no Mac vai junto da pergunta, mas não aparece na tela
       const text = blocks.filter((b) => b.type === 'text' && !(b as { text: string }).text.startsWith(CONTEXT_TAG)).map((b) => (b as { text: string }).text).join('\n')
-      if (text) turns.push({ role: 'user', text })
+      const files = uiFiles(blocks, chatId, n)
+      if (text || files.length) turns.push({ role: 'user', text, ...(files.length ? { files } : {}) })
       continue
     }
     let cur = turns[turns.length - 1]

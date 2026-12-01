@@ -7,9 +7,9 @@ import { useState } from 'react'
 import type { Plan } from '@/lib/plan'
 import { StatusButton, type Status } from '../status-button'
 
-// Plano pago: mostra o plano ativo e o consumo do mês, ou o campo pra colar o código de ativação.
-// O código chega sozinho pelo link kith://activate: depois de pagar (página /obrigado do site) ou de entrar com
-// Google no site (/entrar), que é como se ativa num Mac novo. Colar o código fica como plano B.
+// Conta do Kith: mostra o plano (grátis, Pro ou Max) e o consumo do mês, ou o campo pra colar o código de ativação.
+// O código chega sozinho pelo link kith://activate: depois de entrar com Google (primeira vez no app ou /entrar do
+// site) ou de pagar (página /obrigado). Colar o código fica como plano B.
 
 export default function PlanForm({ hasLicense, plan, error, justActivated }: {
   hasLicense: boolean; plan: Plan | null; error: string | null; justActivated: boolean
@@ -17,7 +17,7 @@ export default function PlanForm({ hasLicense, plan, error, justActivated }: {
   const [value, setValue] = useState('')
   const [status, setStatus] = useState<Status>('idle')
   const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(justActivated ? { ok: true, text: 'Plano ativado neste Mac. A IA do Kith já está ligada no chat.' } : null)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(justActivated ? { ok: true, text: 'Conta ligada neste Mac. A IA do Kith já está no chat.' } : null)
   const router = useRouter()
 
   async function save(license: string | null) {
@@ -28,8 +28,9 @@ export default function PlanForm({ hasLicense, plan, error, justActivated }: {
     setBusy(false)
     if (!res.ok) { setStatus('idle'); setMsg({ ok: false, text: body.error ?? 'não deu pra ativar' }); return }
     setValue('')
-    if (license) { setStatus('success'); setTimeout(() => setStatus('idle'), 1400); setMsg({ ok: true, text: body.warning ? `Ativado. (${body.warning})` : 'Plano ativado neste Mac.' }) }
-    else setMsg({ ok: true, text: 'Plano desativado neste Mac. A assinatura continua ativa; pra cancelar, use "gerenciar assinatura".' })
+    if (license) { setStatus('success'); setTimeout(() => setStatus('idle'), 1400); setMsg({ ok: true, text: body.warning ? `Ativado. (${body.warning})` : 'Conta ligada neste Mac.' }) }
+    // sem conta (e sem chave), o app volta pra tela de entrar
+    else { window.location.href = '/'; return }
     router.refresh()
   }
 
@@ -43,27 +44,39 @@ export default function PlanForm({ hasLicense, plan, error, justActivated }: {
   }
 
   if (hasLicense) {
-    const pct = plan && plan.quota ? Math.min(100, Math.round((plan.used / plan.quota) * 100)) : 0
+    const free = plan && !plan.active
+    const bar = (used: number, quota: number) => (
+      <div className="mt-2 h-1.5 overflow-hidden rounded-pill bg-stone-200">
+        <div className="h-full rounded-pill bg-metal-700" style={{ width: `${quota ? Math.min(100, Math.round((used / quota) * 100)) : 0}%` }} />
+      </div>
+    )
     return (
       <div className="mt-5">
-        {plan?.active ? (
+        {plan ? (
           <div className="rounded-[var(--radius-md)] border border-border bg-stone-100 p-4">
             <div className="flex items-center gap-2 text-[15px] font-semibold text-ink">
-              <Sparkles size={16} className="text-metal-600" />Kith {plan.planLabel} ativo
+              <Sparkles size={16} className="text-metal-600" />{free ? 'Conta grátis' : `Kith ${plan.planLabel} ativo`}
               <span className="chip ml-auto">ia do kith ligada</span>
             </div>
-            <div className="mt-4 h-1.5 overflow-hidden rounded-pill bg-stone-200">
-              <div className="h-full rounded-pill bg-metal-700" style={{ width: `${pct}%` }} />
-            </div>
-            <p className="label mt-2">{plan.used} de {plan.quota} investigações a fundo este mês · renova em {plan.renews}{plan.email ? ` · ${plan.email}` : ''}</p>
-            <p className="label mt-1">perguntas rápidas: {plan.quickUsed ?? 0}{plan.quickQuota ? ` de ${plan.quickQuota} (uso justo)` : ' · à vontade'}</p>
+            {/* no grátis as duas cotas importam; nos pagos, as rápidas são à vontade (limite justo) */}
+            {free && <><p className="label mt-4">{plan.quickUsed ?? 0} de {plan.quickQuota} perguntas rápidas este mês</p>{bar(plan.quickUsed ?? 0, plan.quickQuota ?? 0)}</>}
+            <p className="label mt-4">{plan.used} de {plan.quota} {plan.quota === 1 ? 'investigação a fundo' : 'investigações a fundo'} este mês</p>
+            {bar(plan.used, plan.quota)}
+            {!free && <p className="label mt-2">perguntas rápidas: {plan.quickUsed ?? 0}{plan.quickQuota ? ` de ${plan.quickQuota} (uso justo)` : ' · à vontade'}</p>}
+            <p className="label mt-2">renova em {plan.renews}{plan.email ? ` · ${plan.email}` : ''}</p>
           </div>
         ) : (
-          <p className="text-[14px] text-danger">{error ?? 'Essa assinatura não está ativa. O chat volta a usar a sua chave da Anthropic, se houver.'}</p>
+          <p className="text-[14px] text-danger">{error ?? 'Não deu pra consultar a sua conta agora.'}</p>
         )}
         <div className="mt-4 flex flex-wrap gap-2">
-          <button type="button" className="btn" disabled={busy} onClick={openPortal}>gerenciar assinatura<ArrowUpRight size={14} /></button>
-          <button type="button" className="btn" disabled={busy} onClick={() => save(null)}>desativar neste mac</button>
+          {free
+            ? <>
+              {/* abrem no navegador: o pagamento é no site, com a mesma conta Google */}
+              <a className="btn btn-primary" href={`${KITH_API}/api/auth/google?plan=pro`} target="_blank" rel="noreferrer">assinar o pro · US$10</a>
+              <a className="btn" href={`${KITH_API}/api/auth/google?plan=max`} target="_blank" rel="noreferrer">assinar o max · US$25</a>
+            </>
+            : plan && <button type="button" className="btn" disabled={busy} onClick={openPortal}>gerenciar assinatura<ArrowUpRight size={14} /></button>}
+          <button type="button" className="btn" disabled={busy} onClick={() => save(null)}>sair da conta neste mac</button>
         </div>
         {msg && <p className={`mt-3 text-[14px] ${msg.ok ? 'text-metal-700' : 'text-danger'}`}>{msg.text}</p>}
       </div>

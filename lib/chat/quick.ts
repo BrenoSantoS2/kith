@@ -46,7 +46,8 @@ function nameIndex(db: DB): NameIndex {
 }
 
 // o que o reconhecimento de pessoa já entende: LinkedIn, Instagram, @, email e telefone
-const HANDLE = /(https?:\/\/)?(www\.)?(linkedin\.com\/in\/[^\s/?#]+|instagram\.com\/[A-Za-z0-9._]+)|(?<![\w@])@[A-Za-z0-9._]{3,}|[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}|\+?\d[\d\s().-]{8,}\d/gi
+// repetições com teto: sem ele, um texto longo sem espaço (CSV anexado) faz a regex voltar atrás em tempo quadrático
+const HANDLE = /(https?:\/\/)?(www\.)?(linkedin\.com\/in\/[^\s/?#]+|instagram\.com\/[A-Za-z0-9._]+)|(?<![\w@])@[A-Za-z0-9._]{3,30}|[^\s@<>]{1,64}@[^\s@<>]{1,190}\.[a-z]{2,24}|\+?\d[\d\s().-]{8,18}\d/gi
 
 /** Quem e que empresas a pergunta cita (ids das pessoas, nomes das empresas). */
 export function findMentions(db: DB, question: string): { people: number[]; companies: string[]; outside: string[] } {
@@ -54,7 +55,8 @@ export function findMentions(db: DB, question: string): { people: number[]; comp
   const outside: string[] = []
   const add = (id: number) => { if (!people.includes(id)) people.push(id) }
 
-  for (const m of question.match(HANDLE) ?? []) {
+  // teto: um CSV anexado pode ter milhares de emails e telefones
+  for (const m of (question.match(HANDLE) ?? []).slice(0, 40)) {
     // número solto (valor, data) não é telefone: telefone tem pelo menos 10 dígitos
     if (/^[\d\s().+-]+$/.test(m) && m.replace(/\D/g, '').length < 10) continue
     const r = resolvePerson(db, { text: m.trim() }) as { in_network: boolean; people: { id: number }[] }

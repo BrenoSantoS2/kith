@@ -1,8 +1,8 @@
 'use client'
-import { ArrowUp, ChevronDown, KeyRound, Plus, Sparkles, Square, Telescope, Trash2 } from 'lucide-react'
+import { ChevronDown, KeyRound, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { isValidElement, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, isValidElement, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { ChatEvent, UiPart, UiTurn } from '@/lib/chat/agent'
@@ -14,7 +14,9 @@ import { KITH_API } from '@/lib/settings'
 import { KithMarkGlare } from '../kith-mark-glare'
 import { KeyField } from '../settings/key-field'
 import { StatusButton, type Status } from '../status-button'
+import { ACCEPT, useAttachments } from './attach'
 import { Bubble } from './bubble'
+import { AttachButton, DeepHint, DeeperButton, DropOverlay, FileChip, ModeToggle, SendButton, SentFiles, type DeepLeft } from './composer-parts'
 import './chat.css'
 
 export type ChatListItem = { id: number; title: string; updatedAt: string }
@@ -26,8 +28,8 @@ const SUGGESTIONS: { text: string; Icon: PhosphorIcon }[] = [
   { text: 'Quem é próximo meu e eu não falo há mais de 6 meses?', Icon: Hourglass },
 ]
 
-export default function ChatScreen({ chatId, chats: initialChats, initial, hasKey, running = false, interrupted = false }: {
-  chatId: number | null; chats: ChatListItem[]; initial: UiTurn[]; hasKey: boolean; running?: boolean; interrupted?: boolean
+export default function ChatScreen({ chatId, chats: initialChats, initial, hasKey, viaKith = false, running = false, interrupted = false }: {
+  chatId: number | null; chats: ChatListItem[]; initial: UiTurn[]; hasKey: boolean; viaKith?: boolean; running?: boolean; interrupted?: boolean
 }) {
   const [turns, setTurns] = useState<UiTurn[]>(initial)
   const [chats, setChats] = useState(initialChats)
@@ -42,6 +44,16 @@ export default function ChatScreen({ chatId, chats: initialChats, initial, hasKe
   const [deep, setDeep] = useState(false)
   // a última pergunta desta sessão e o modo dela: depois de uma resposta rápida, dá pra investigar a mesma pergunta a fundo
   const [lastAsk, setLastAsk] = useState<{ text: string; mode: 'rapido' | 'fundo' } | null>(null)
+  // investigações a fundo que sobram no mês (IA do Kith); some com a chave própria, que não tem cota
+  const [deepLeft, setDeepLeft] = useState<DeepLeft>(null)
+  const refreshPlan = () => { if (viaKith) void fetch('/api/plan', { cache: 'no-store' }).then((r) => r.json()).then((b: { deep: DeepLeft }) => setDeepLeft(b.deep)).catch(() => {}) }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(refreshPlan, [viaKith])
+  // anexos: soltos em cima da conversa, colados no campo ou escolhidos no +
+  const att = useAttachments()
+  const [dragging, setDragging] = useState(false)
+  const dragDepth = useRef(0)
+  const picker = useRef<HTMLInputElement>(null)
   const abort = useRef<AbortController | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -96,13 +108,38 @@ export default function ChatScreen({ chatId, chats: initialChats, initial, hasKe
   /** Garante que a última vez é de uma resposta (pra os eventos terem onde cair). */
   const ensureAssistant = () => setTurns((ts) => (ts[ts.length - 1]?.role === 'assistant' ? ts : [...ts, { role: 'assistant', parts: [] }]))
 
+  /** forced: refazer a última pergunta a fundo (o rascunho e os anexos do campo ficam onde estão). */
   async function send(raw: string, forced?: 'rapido' | 'fundo') {
     const msg = raw.trim()
-    if (!msg || busy) return
+    const files = forced ? [] : att.files
+    if ((!msg && !files.length) || busy || att.reading) return
     const mode = forced ?? (deep ? 'fundo' : 'rapido')
-    setText(''); setDeep(false); setLastAsk({ text: msg, mode })
-    setTurns((ts) => [...ts, { role: 'user', text: msg }, { role: 'assistant', parts: [] }])
-    await stream(() => fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chatId: current, text: msg, mode }), signal: abort.current!.signal }))
+    if (!forced) { setText(''); att.clear() }
+    setDeep(false); setLastAsk({ text: msg, mode })
+    const shown = files.map((f) => ({ name: f.name, kind: f.kind, src: f.preview }))
+    setTurns((ts) => [...ts, { role: 'user', text: msg, ...(shown.length ? { files: shown } : {}) }, { role: 'assistant', parts: [] }])
+    const body = JSON.stringify({ chatId: current, text: msg, mode, files: files.map(({ name, kind, data }) => ({ name, kind, data })) })
+    // a investigação conta na hora no servidor: desconta já na tela e confere de novo no fim
+    if (mode === 'fundo') setDeepLeft((d) => (d ? { ...d, used: Math.min(d.quota, d.used + 1) } : d))
+    await stream(() => fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: abort.current!.signal }), () => {
+      // recusado de cara (anexo inválido, conversa cheia): tira a pergunta da tela e devolve o que a pessoa tinha escrito
+      setTurns((ts) => ts.slice(0, -2))
+      if (!forced) { setText(msg); att.restore(files); setDeep(mode === 'fundo') }
+    })
+    if (mode === 'fundo') refreshPlan()
+  }
+
+  // arrastar arquivos: o contador evita piscar ao passar por cima dos filhos
+  const hasFiles = (e: React.DragEvent) => keyOk && e.dataTransfer.types.includes('Files')
+  const drag = {
+    onDragEnter: (e: React.DragEvent) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth.current++; setDragging(true) },
+    onDragOver: (e: React.DragEvent) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy' },
+    onDragLeave: () => { if (dragDepth.current > 0 && --dragDepth.current === 0) setDragging(false) },
+    onDrop: (e: React.DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault(); dragDepth.current = 0; setDragging(false)
+      void att.add(e.dataTransfer.files); input.current?.focus()
+    },
   }
 
   /** Continua um turno que parou (servidor reiniciou etc.). */
@@ -122,7 +159,8 @@ export default function ChatScreen({ chatId, chats: initialChats, initial, hasKe
     abort.current?.abort()
   }
 
-  async function stream(open: () => Promise<Response>) {
+  /** onReject: o servidor recusou antes de começar (erro HTTP), nada foi salvo. */
+  async function stream(open: () => Promise<Response>, onReject?: () => void) {
     setError(null)
     setStalled(false)
     stick.current = true
@@ -132,7 +170,11 @@ export default function ChatScreen({ chatId, chats: initialChats, initial, hasKe
     try {
       const res = await open()
       if (res.status === 204) return
-      if (!res.ok || !res.body) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${res.status}`)
+      if (!res.ok || !res.body) {
+        const message = ((await res.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${res.status}`
+        onReject?.()
+        throw new Error(message)
+      }
       const reader = res.body.getReader()
       const dec = new TextDecoder()
       let buf = ''
@@ -187,7 +229,8 @@ export default function ChatScreen({ chatId, chats: initialChats, initial, hasKe
         </div>
       </aside>
 
-      <section className="kc-main">
+      <section className="kc-main" {...drag}>
+        <DropOverlay show={dragging} />
         <div ref={scroller} className="kc-scroll" onScroll={(e) => {
           const el = e.currentTarget
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
@@ -211,34 +254,64 @@ export default function ChatScreen({ chatId, chats: initialChats, initial, hasKe
                 )}
               </div>
             ) : turns.map((t, i) => t.role === 'user'
-              ? <Bubble key={i} mine><div className="kc-text kc-text--plain">{t.text}</div></Bubble>
+              ? (
+                <Fragment key={i}>
+                  {t.files?.length ? <SentFiles files={t.files} /> : null}
+                  {t.text && <Bubble mine><div className="kc-text kc-text--plain">{t.text}</div></Bubble>}
+                </Fragment>
+              )
               : <AssistantTurn key={i} parts={t.parts} live={busy && i === turns.length - 1} />)}
             {!busy && !error && lastAsk?.mode === 'rapido' && turns[turns.length - 1]?.role === 'assistant' && (
-              <button type="button" className="kc-deeper" onClick={() => send(lastAsk.text, 'fundo')}
-                title="Pesquisa na web e rotas de segundo grau. Conta nas investigações do plano.">
-                <Telescope size={14} />investigar a fundo
-              </button>
+              <DeeperButton left={deepLeft} onClick={() => send(lastAsk.text || 'Investigue a fundo os arquivos que mandei.', 'fundo')} />
             )}
             {stalled && !busy && (
               <div className="kc-error">A resposta parou no meio. <button type="button" className="underline" onClick={resume}>Continuar resposta</button></div>
             )}
-            {error && <div className="kc-error">{error}{/Configurações|chave/i.test(error) && <> · <Link href="/settings" className="underline">abrir</Link></>}</div>}
+            {error && (
+              <div className="kc-error">
+                {error}
+                {/* acabou a cota grátis: o servidor manda "Assine o Kith Pro" na mensagem */}
+                {/Assine o Kith Pro/.test(error)
+                  ? <> <a href={`${KITH_API}/api/auth/google?plan=pro`} target="_blank" rel="noreferrer" className="kc-error__cta">assinar o pro</a></>
+                  : /Configurações|chave/i.test(error) && <> · <Link href="/settings" className="underline">abrir</Link></>}
+              </div>
+            )}
           </div>
         </div>
 
-        <form className="kc-composer" onSubmit={(e) => { e.preventDefault(); send(text) }}>
-          <textarea ref={input} value={text} rows={1} disabled={!keyOk}
-            placeholder={keyOk ? 'Pergunte sobre alguém, cole um LinkedIn, email ou telefone…' : 'Assine o Kith Pro pra usar o chat'}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text) } }} />
-          <button type="button" className="kc-deep" aria-pressed={deep} disabled={!keyOk || busy} onClick={() => setDeep((d) => !d)}
-            title="Investigar a fundo: pesquisa na web e rotas de segundo grau. Conta nas investigações do plano.">
-            <Telescope size={14} />a fundo
-          </button>
-          {busy
-            ? <button type="button" className="kc-send" onClick={stop} aria-label="Parar"><Square size={13} fill="currentColor" /></button>
-            : <button type="submit" className="kc-send" disabled={!text.trim() || !keyOk} aria-label="Enviar"><ArrowUp size={17} /></button>}
-        </form>
+        <div className="kc-dock">
+          {att.error && (
+            <div className="kc-attach-err" role="alert">
+              <span>{att.error}</span>
+              <button type="button" onClick={att.dismissError} aria-label="Fechar"><X size={13} /></button>
+            </div>
+          )}
+          <form className="kc-composer" data-deep={deep || undefined} data-drag={dragging || undefined} onSubmit={(e) => { e.preventDefault(); send(text) }}>
+            {(att.files.length > 0 || att.reading) && (
+              <div className="kc-files">
+                {att.files.map((f) => <FileChip key={f.id} file={f} onRemove={() => att.remove(f.id)} />)}
+                {att.reading && <div className="kc-file kc-file--loading" aria-label="Lendo arquivo"><span className="kc-file__spin" /></div>}
+              </div>
+            )}
+            <textarea ref={input} value={text} rows={1} disabled={!keyOk}
+              placeholder={!keyOk ? 'Entre com a sua conta pra usar o chat' : deep ? 'O que você quer investigar a fundo?' : 'Pergunte sobre alguém, cole um LinkedIn, email ou telefone…'}
+              onChange={(e) => setText(e.target.value)}
+              onPaste={(e) => {
+                // print ou imagem copiada vira anexo; texto (mesmo vindo junto com imagem, como do Excel) cola normal
+                const fs = e.clipboardData.files
+                if (!keyOk || !fs.length || e.clipboardData.types.includes('text/plain')) return
+                e.preventDefault(); void att.add(fs)
+              }}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text) } }} />
+            <div className="kc-bar">
+              <AttachButton dragging={dragging} disabled={!keyOk} onPick={() => picker.current?.click()} />
+              <input ref={picker} type="file" multiple accept={ACCEPT} hidden onChange={(e) => { void att.add(Array.from(e.target.files ?? [])); e.target.value = '' }} />
+              <ModeToggle deep={deep} disabled={!keyOk || busy} onToggle={() => { setDeep((d) => !d); input.current?.focus() }} />
+              <DeepHint show={deep} left={deepLeft} />
+              <SendButton busy={busy} deep={deep} disabled={(!text.trim() && !att.files.length) || !keyOk || att.reading} onStop={stop} />
+            </div>
+          </form>
+        </div>
       </section>
     </div>
   )
@@ -246,8 +319,8 @@ export default function ChatScreen({ chatId, chats: initialChats, initial, hasKe
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** Sem plano e sem chave: o caminho principal é assinar (ou entrar, pra quem já assina), tudo pelo site com
- *  login do Google, que devolve o Kith ativado pelo link kith://. A chave da Anthropic é a versão grátis, pra quem já tem. */
+/** Sem conta e sem chave (saiu da conta em Configurações, ou rodando fora do app de Mac): entrar com o Google, pelo
+ *  site, que devolve o Kith ativado pelo link kith://. A conta grátis já usa a IA do Kith; a chave fica pra quem já tem. */
 function GetAi({ onSaved }: { onSaved: () => void }) {
   const [ownKey, setOwnKey] = useState(false)
   if (ownKey) return <NoKey onSaved={onSaved} />
@@ -257,15 +330,15 @@ function GetAi({ onSaved }: { onSaved: () => void }) {
         <span className="kc-nokey__icon"><Sparkles size={16} /></span>
         <span className="min-w-0 flex-1">
           <b className="block text-ink">Ligue a IA do Kith</b>
-          <span className="text-metal-600">Com o Kith Pro (US$10 por mês, 50 perguntas), a IA já vem pronta: sem chave, sem configurar nada. Você entra com o Google, paga e volta pra cá.</span>
+          <span className="text-metal-600">Entre com o Google: a conta grátis já vem com 20 perguntas rápidas e 1 investigação a fundo por mês, sem chave e sem configurar nada.</span>
         </span>
       </div>
       <div className="kc-plan__actions">
         {/* abrem no navegador: o app só navega dentro dele mesmo, e o login do Google não roda dentro do app */}
-        <a className="btn btn-primary" href={`${KITH_API}/api/auth/google?plan=pro`} target="_blank" rel="noreferrer">assinar o pro</a>
-        <a className="btn gap-2" href={`${KITH_API}/api/auth/google`} target="_blank" rel="noreferrer"><GoogleIcon />já assino: entrar</a>
+        <a className="btn btn-primary gap-2" href={`${KITH_API}/api/auth/google`} target="_blank" rel="noreferrer"><GoogleIcon />entrar com google</a>
+        <a className="btn" href={`${KITH_API}/api/auth/google?plan=pro`} target="_blank" rel="noreferrer">assinar o pro</a>
       </div>
-      <button type="button" className="kc-plan__own" onClick={() => setOwnKey(true)}>Tem uma chave da Anthropic? Use a versão grátis com ela</button>
+      <button type="button" className="kc-plan__own" onClick={() => setOwnKey(true)}>Tem uma chave da Anthropic? Use ela</button>
     </div>
   )
 }

@@ -15,8 +15,8 @@ export async function GET() {
 
 /**
  * { anthropicKey: "sk-ant-..." | null } salva (ou apaga) a chave.
- * { kithLicense: "k1...." | null } ativa (ou desativa) o plano pago neste Mac. Antes de salvar, confere no
- * servidor do Kith que a licença é de uma assinatura; se o servidor estiver fora, salva assim mesmo.
+ * { kithLicense: "k1...." | null } liga (ou tira) a conta do Kith neste Mac. Antes de salvar, confere no
+ * servidor do Kith que a licença é de uma conta; se o servidor estiver fora, salva assim mesmo.
  */
 export async function PUT(req: Request) {
   const db = getDb()
@@ -29,7 +29,9 @@ export async function PUT(req: Request) {
       const check = await fetchPlan(license)
       if (!check.ok && check.invalid) return Response.json({ error: check.error }, { status: 400 })
       setSetting(db, 'kith_license', license)
-      return Response.json({ ok: true, plan: check.ok ? check.plan : null, warning: check.ok ? null : check.error })
+      // firstRun: ainda não importou nada (o app de Mac abre direto no importar depois do primeiro login)
+      const firstRun = !db.prepare(`SELECT 1 FROM contact LIMIT 1`).get()
+      return Response.json({ ok: true, plan: check.ok ? check.plan : null, warning: check.ok ? null : check.error, firstRun })
     }
     setSetting(db, 'kith_license', null)
     return Response.json({ ok: true, plan: null })

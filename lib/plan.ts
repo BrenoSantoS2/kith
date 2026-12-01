@@ -1,11 +1,11 @@
 import { KITH_API } from './settings'
 
-// Plano pago (Pro/Max): conversa com o servidor do Kith (kithapp.co), que consulta a assinatura no Stripe.
+// Conta e plano (grátis, Pro ou Max): conversa com o servidor do Kith (kithapp.co), que consulta o Stripe.
 // O app guarda só a licença; plano, cota e consumo vêm sempre do servidor.
 
 export type Plan = {
-  active: boolean
-  plan: 'pro' | 'max' | null
+  active: boolean // assinatura paga; false = conta grátis
+  plan: 'pro' | 'max' | 'free' | null
   planLabel: string | null
   used: number // investigações a fundo no mês
   quota: number

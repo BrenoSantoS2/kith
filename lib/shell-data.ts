@@ -1,12 +1,12 @@
 import type { DB } from '../db'
-import { anthropicKey } from './settings'
+import { anthropicKey, kithLicense } from './settings'
 
 export type ShellData = {
   self: string | null
   selfPhoto: number | null
   counts: { proximo: number; conhecido: number; circles: number; pending: number }
   lastImport: string | null
-  /** chave da API configurada: o chat manda metadados pra Anthropic */
+  /** IA ligada (conta do Kith ou chave própria): o chat manda trechos da rede pra IA */
   chat: boolean
 }
 
@@ -17,5 +17,5 @@ export function loadShellData(db: DB): ShellData {
   const tiers = Object.fromEntries((db.prepare(`SELECT tier, count(*) n FROM contact_stats WHERE is_self = 0 AND COALESCE(person_id, contact_id) = contact_id GROUP BY tier`).all() as { tier: string; n: number }[]).map((r) => [r.tier, r.n]))
   const total = db.prepare(`SELECT count(*) FROM circle c LEFT JOIN circle_label l ON l.key = c.key WHERE c.kind != 'comunidade' AND COALESCE(l.hidden, 0) = 0`).pluck().get() as number
   const lastImport = db.prepare(`SELECT max(imported_at) FROM source_import WHERE status != 'failed'`).pluck().get() as string | null
-  return { self: self ?? null, selfPhoto: me?.photo ?? null, counts: { proximo: tiers.proximo ?? 0, conhecido: tiers.conhecido ?? 0, circles: total, pending: db.prepare(`SELECT count(*) FROM match_candidate`).pluck().get() as number }, lastImport, chat: !!anthropicKey(db) }
+  return { self: self ?? null, selfPhoto: me?.photo ?? null, counts: { proximo: tiers.proximo ?? 0, conhecido: tiers.conhecido ?? 0, circles: total, pending: db.prepare(`SELECT count(*) FROM match_candidate`).pluck().get() as number }, lastImport, chat: !!anthropicKey(db) || !!kithLicense(db) }
 }
