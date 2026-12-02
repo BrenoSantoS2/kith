@@ -33,12 +33,17 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </p>
         <KeyForm current={maskKey(anthropicKey(db))} fromEnv={fromEnv} />
         <details className="ks-privacy">
-          <summary><ShieldCheck size={16} aria-hidden />O que sai do seu Mac quando você usa o chat<ChevronDown size={16} className="ml-auto" aria-hidden /></summary>
+          <summary><ShieldCheck size={16} aria-hidden />O que sai do seu Mac<ChevronDown size={16} className="ml-auto" aria-hidden /></summary>
           <p>
             Sua pergunta e o que as ferramentas acharam na rede (nome, cargo, empresa, proximidade, contagens e datas de conversa, nomes de grupos em comum),
             os trechos de mensagens do WhatsApp e do Instagram que o chat buscou pra responder (o texto fica guardado só no seu banco local) e os arquivos que
             você anexar. Telefones e emails da rede, nunca. Buscas na web levam só nome, empresa e cargo. Na IA do Kith, isso passa pelo servidor do Kith a
             caminho da IA, que só conta a pergunta e não guarda o conteúdo. Com a sua chave, vai direto pra Anthropic.
+          </p>
+          <p>
+            Com a conta ligada, o app também manda pro servidor do Kith um resumo de uso: quais fontes você conectou, quantos contatos vieram de cada
+            uma, quando foi a última importação, quantas pessoas próximas e conhecidas a rede tem, quantas conversas com a IA existem e a versão do app.
+            Só nomes de fonte e números, nunca contatos ou conversas.
           </p>
         </details>
       </section>

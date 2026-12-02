@@ -1,6 +1,8 @@
 import { getDb } from '@/db'
 import { runImport, SOURCES, type Source } from '@/importers'
 import { prepareImportPath, removeAll } from '@/lib/import-files'
+import { reportUsage } from '@/lib/usage-report'
+import { after } from 'next/server'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -18,6 +20,8 @@ export async function POST(req: Request) {
     const prepared = prepareImportPath(source, { path, paths: Array.isArray(paths) ? paths.filter((p) => typeof p === 'string') : undefined, uploadId })
     cleanup = prepared.cleanup
     const r = runImport(getDb(), source as Source, prepared.target, { me: me || undefined, dateFormat: dateFormat || undefined })
+    // fonte nova ou atualizada: o resumo de uso (só nomes de fonte e números) vai pro servidor depois da resposta
+    after(() => reportUsage(getDb(), { force: true }))
     return Response.json({ ...r, errors: r.errors.slice(0, 100) })
   } catch (e) {
     const code = (e as { code?: string }).code

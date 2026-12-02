@@ -167,6 +167,7 @@ async function startServer() {
       PORT: String(port),
       HOSTNAME: '127.0.0.1', // só a própria máquina enxerga o servidor
       KITH_DATA_DIR: dataDir(), // separado dos caches do Chromium, que ficam no userData
+      KITH_APP_VERSION: app.getVersion(), // vai no resumo de uso (lib/usage-report.ts)
       NEXT_TELEMETRY_DISABLED: '1',
     },
   })

@@ -3,6 +3,8 @@ import { GeistSans } from 'geist/font/sans'
 import { getDb } from '@/db'
 import { loadShellData } from '@/lib/shell-data'
 import { anthropicKey, kithLicense } from '@/lib/settings'
+import { reportUsage } from '@/lib/usage-report'
+import { after } from 'next/server'
 import AppShell from './shell/app-shell'
 import { BOOT_SCRIPT } from './shell/boot-script'
 import Welcome from './welcome'
@@ -16,6 +18,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   const db = getDb()
   // primeira vez: sem conta do Kith (nem chave própria da Anthropic), o app pede o login antes de abrir
   const needsAccount = !kithLicense(db) && !anthropicKey(db)
+  // resumo de uso pro servidor do Kith (fontes conectadas e números, nunca conteúdo), sem atrasar a página
+  after(() => reportUsage(db))
   return (
     <html lang="pt-BR" className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} /></head>

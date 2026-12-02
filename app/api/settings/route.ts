@@ -1,6 +1,8 @@
 import { getDb } from '@/db'
 import { fetchPlan } from '@/lib/plan'
 import { anthropicKey, getSetting, isLicense, kithLicense, maskKey, setSetting } from '@/lib/settings'
+import { reportUsage } from '@/lib/usage-report'
+import { after } from 'next/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,6 +31,7 @@ export async function PUT(req: Request) {
       const check = await fetchPlan(license)
       if (!check.ok && check.invalid) return Response.json({ error: check.error }, { status: 400 })
       setSetting(db, 'kith_license', license)
+      after(() => reportUsage(db, { force: true }))
       // firstRun: ainda não importou nada (o app de Mac abre direto no importar depois do primeiro login)
       const firstRun = !db.prepare(`SELECT 1 FROM contact LIMIT 1`).get()
       return Response.json({ ok: true, plan: check.ok ? check.plan : null, warning: check.ok ? null : check.error, firstRun })
