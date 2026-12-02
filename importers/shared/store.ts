@@ -25,6 +25,8 @@ export type ImportResult = {
   status: 'ok' | 'with_errors' | 'failed'
   stats: Record<string, number>
   errors: { msg: string; ctx?: unknown }[]
+  /** erro fatal com código (needs_disk_access, EPERM...): a tela usa pra mostrar o caminho certo */
+  code?: string
 }
 
 const FIELDS = ['display_name', 'first_name', 'last_name', 'company', 'position', 'profile_url', 'handle', 'connected_on'] as const
@@ -134,6 +136,7 @@ export class Store {
     const status = fatal ? 'failed' : this.errors.length ? 'with_errors' : 'ok'
     this.db.prepare(`UPDATE source_import SET status = ?, stats_json = ?, errors_json = ? WHERE id = ?`)
       .run(status, JSON.stringify(this.stats), JSON.stringify(this.errors), this.importId)
-    return { importId: this.importId, source: this.source, status, stats: this.stats, errors: this.errors }
+    const code = (fatal as { code?: unknown } | undefined)?.code
+    return { importId: this.importId, source: this.source, status, stats: this.stats, errors: this.errors, ...(typeof code === 'string' ? { code } : {}) }
   }
 }

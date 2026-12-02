@@ -46,7 +46,8 @@ const GUIDES: Record<string, Method[]> = {
   linkedin: [
     { id: 'zip', label: 'Arquivo do LinkedIn', finish: 'drop', drop: 'Solte aqui o .zip do LinkedIn (ou a pasta extraída)', accept: '.zip', steps: [
       <>No LinkedIn, vá em <b>Configurações › Privacidade dos dados › Obter uma cópia dos seus dados</b>.</>,
-      <>Escolha <b>o arquivo maior</b> (traz conexões e mensagens) e peça. O link chega por email em até 24 horas.</>,
+      <>Escolha <b>o arquivo maior</b> (traz conexões e mensagens) e peça.</>,
+      <>O LinkedIn manda <b>dois emails</b>: o primeiro chega rápido e só tem o seu perfil. Use <b>o segundo</b>, o arquivo completo (<b>Complete_…</b>), que chega em até 24 horas.</>,
     ] },
   ],
   instagram: [

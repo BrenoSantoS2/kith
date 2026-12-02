@@ -20,6 +20,14 @@ export async function POST(req: Request) {
     const prepared = prepareImportPath(source, { path, paths: Array.isArray(paths) ? paths.filter((p) => typeof p === 'string') : undefined, uploadId })
     cleanup = prepared.cleanup
     const r = runImport(getDb(), source as Source, prepared.target, { me: me || undefined, dateFormat: dateFormat || undefined })
+    if (r.status === 'failed') {
+      // o motivo vai pra tela na hora (sem o "FATAL:" do registro de erros), com o código quando houver
+      if (r.code === 'EPERM' || r.code === 'EACCES') {
+        return Response.json({ error: 'O Mac não deixou o Kith ler esse arquivo. Falta dar Acesso Total ao Disco pro Kith.', code: 'needs_disk_access' }, { status: 400 })
+      }
+      const reason = (r.errors[0]?.msg ?? 'não deu pra importar').replace(/^FATAL:\s*/, '')
+      return Response.json({ error: reason, code: r.code ?? 'import_failed' }, { status: 400 })
+    }
     // fonte nova ou atualizada: o resumo de uso (só nomes de fonte e números) vai pro servidor depois da resposta
     after(() => reportUsage(getDb(), { force: true }))
     return Response.json({ ...r, errors: r.errors.slice(0, 100) })

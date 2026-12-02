@@ -48,7 +48,14 @@ const parseDate = (s: string | null) => (s ? toIso(/utc|z$|[+-]\d\d:?\d\d$/i.tes
 export function importLinkedin(store: Store, p: string, opts: ImportOptions = {}) {
   const connFile = findFile(p, 'Connections.csv')
   const msgFile = findFile(p, 'messages.csv')
-  if (!connFile && !msgFile) throw new Error(`nem Connections.csv nem messages.csv em ${p}`)
+  if (!connFile && !msgFile) {
+    // o LinkedIn manda o export em dois emails: o primeiro (Basic_LinkedInDataExport) chega rápido e só tem o perfil;
+    // as conexões e as mensagens vêm no segundo, o completo, em até 24 horas
+    if (findFile(p, 'Profile.csv') || findFile(p, 'Registration.csv')) {
+      throw new Error('Esse é o primeiro arquivo do LinkedIn, que só traz o seu perfil. As conexões e as mensagens vêm no arquivo completo, que o LinkedIn manda num segundo email em até 24 horas (o nome começa com Complete_LinkedInDataExport). Quando chegar, solte esse aqui.')
+    }
+    throw new Error('Não achei a lista de conexões (Connections.csv) nem as mensagens nesse arquivo. Confira se é o .zip que o LinkedIn mandou por email.')
+  }
 
   migrateEncodedUrls(store)
   importOwnProfile(store, p)

@@ -35,6 +35,16 @@ describe('vcard', () => {
 })
 
 describe('linkedin', () => {
+  it('primeiro arquivo do export (só perfil): explica que as conexões vêm no completo', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kith-li-basic-'))
+    fs.writeFileSync(path.join(dir, 'Profile.csv'), 'First Name,Last Name,Headline\nAna,Teste,Fundadora\n')
+    fs.writeFileSync(path.join(dir, 'Registration.csv'), 'Registered At\n1/1/20\n')
+    const r = runImport(db, 'linkedin', dir, { dataDir })
+    expect(r.status).toBe('failed')
+    expect(r.errors[0].msg).toMatch(/primeiro arquivo do LinkedIn.*Complete_LinkedInDataExport/)
+    expect(count(`SELECT count(*) n FROM contact`)).toBe(0)
+  })
+
   it('pula notas, importa conexões e mensagens', () => {
     const r = runImport(db, 'linkedin', path.join(FX, 'linkedin'), { dataDir })
     expect(r.status).toBe('ok')
