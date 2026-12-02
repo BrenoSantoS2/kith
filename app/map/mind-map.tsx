@@ -35,7 +35,8 @@ const INSPECTOR_WIDTH = 400
 const OPTIONS_KEY = 'kith.map.options'
 
 
-type Props = { model: MapModel; pro: ProModel; initialFocus: MapSelection | null; initialView?: MapOptions['view']; initialMode?: MapOptions['mode'] }
+/** hasPro: tem alguma empresa. Sem nenhuma, o modo Profissional some e o mapa abre no Social. */
+type Props = { model: MapModel; pro: ProModel; hasPro: boolean; initialFocus: MapSelection | null; initialView?: MapOptions['view']; initialMode?: MapOptions['mode'] }
 
 export default function MindMap(props: Props) {
   return (
@@ -57,7 +58,7 @@ function readOptions(): MapOptions {
   }
 }
 
-function Canvas({ model, pro, initialFocus, initialView, initialMode }: Props) {
+function Canvas({ model, pro, hasPro, initialFocus, initialView, initialMode }: Props) {
   const rf = useReactFlow<MapNode, MapEdge>()
   const [options, setOptions] = useState<MapOptions>(DEFAULT_OPTIONS)
   const [ready, setReady] = useState(false)
@@ -68,9 +69,10 @@ function Canvas({ model, pro, initialFocus, initialView, initialMode }: Props) {
     if (initialFocus?.kind === 'circle') o.mode = 'social'
     if (initialView) o.view = initialView
     if (initialMode) o.mode = initialMode
+    if (!hasPro && o.mode === 'pro') o.mode = 'social'
     setOptions(o)
     setReady(true)
-  }, [initialFocus, initialView, initialMode])
+  }, [initialFocus, initialView, initialMode, hasPro])
   const graph = useMemo(() => (
     options.mode === 'pro' ? buildProGraph(pro, model, options)
     : options.mode === 'pessoas' ? { nodes: [], edges: [], hiddenCircles: 0 } // desenhado em canvas (people-canvas.tsx)
@@ -197,7 +199,7 @@ function Canvas({ model, pro, initialFocus, initialView, initialMode }: Props) {
     requestAnimationFrame(() => centerOn(sel))
   }, [nodes, initialized, centerOn])
 
-  const toolbar = <Toolbar model={model} pro={pro} options={options} onOptions={changeOptions} hiddenCircles={isList ? 0 : graph.hiddenCircles} onJump={jump} />
+  const toolbar = <Toolbar model={model} pro={pro} hasPro={hasPro} options={options} onOptions={changeOptions} hiddenCircles={isList ? 0 : graph.hiddenCircles} onJump={jump} />
 
   if (isList) {
     return (
@@ -314,8 +316,8 @@ function searchAll(pro: ProModel, model: MapModel, query: string, limit = 10) {
   return out
 }
 
-function Toolbar({ model, pro, options, onOptions, hiddenCircles, onJump }: {
-  model: MapModel; pro: ProModel; options: MapOptions; onOptions: (o: MapOptions) => void; hiddenCircles: number; onJump: (s: MapSelection) => void
+function Toolbar({ model, pro, hasPro, options, onOptions, hiddenCircles, onJump }: {
+  model: MapModel; pro: ProModel; hasPro: boolean; options: MapOptions; onOptions: (o: MapOptions) => void; hiddenCircles: number; onJump: (s: MapSelection) => void
 }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -373,7 +375,7 @@ function Toolbar({ model, pro, options, onOptions, hiddenCircles, onJump }: {
       {/* Pessoas é a visão expandida do Social: a opção só aparece no seletor quando o Social está aberto */}
       <GlidePillTabs ariaLabel="Visão" value={options.mode} onChange={(mode) => onOptions({ ...options, mode })}
         options={[
-          { key: 'pro', label: 'Profissional', title: 'Setores, empresas e decisores' },
+          ...(hasPro ? [{ key: 'pro' as const, label: 'Profissional', title: 'Setores, empresas e decisores' }] : []),
           { key: 'social', label: 'Social', title: 'Seus círculos, com cartões de quem mais importa' },
           ...(options.mode === 'pro' ? [] : [{ key: 'pessoas' as const, label: 'Expandida', title: 'Todo mundo, em grupos ligados a você' }]),
         ]} />

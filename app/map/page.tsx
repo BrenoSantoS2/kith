@@ -20,9 +20,11 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
   const db = getDb()
   const model = loadMapModel(db)
   const pro = loadProModel(db)
+  // sem nenhuma empresa (o LinkedIn sem empresa e cargo, desde dez/2026, ou sem LinkedIn), o Profissional fica vazio: some
+  const hasPro = pro.totals.companies > 0
   return (
     <div className="h-full">
-      <MindMap model={model} pro={pro} initialFocus={parseFocus(focus)}
+      <MindMap model={model} pro={pro} hasPro={hasPro} initialFocus={parseFocus(focus)}
         initialView={view === 'lista' || view === 'mapa' ? view : undefined} initialMode={mode === 'pro' || mode === 'social' || mode === 'pessoas' ? mode : undefined} />
     </div>
   )
