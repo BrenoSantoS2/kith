@@ -19,10 +19,10 @@ export const REVIEW_SCORE = 0.7
 
 const PARTICLES = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'di', 'du', 'del', 'van', 'von', 'la', 'le', 'jr', 'junior'])
 /** Fontes onde a mesma pessoa pode ter vários registros (um por email). */
-const MULTI_RECORD = new Set(['google', 'instagram', 'granola', 'fireflies', 'fathom', 'imessage', 'calls', 'macmail', 'maccal'])
-const SOURCE_RANK: Record<string, number> = { whatsapp: 0, vcard: 1, google: 2, linkedin: 3, instagram: 4, granola: 5, calls: 6, imessage: 7, telegram: 8, messenger: 9, macmail: 10, maccal: 11, fireflies: 12, fathom: 13 }
+const MULTI_RECORD = new Set(['google', 'instagram', 'granola', 'fireflies', 'fathom', 'imessage', 'calls', 'macmail', 'maccal', 'outlook'])
+const SOURCE_RANK: Record<string, number> = { whatsapp: 0, vcard: 1, google: 2, linkedin: 3, instagram: 4, granola: 5, calls: 6, imessage: 7, telegram: 8, messenger: 9, macmail: 10, maccal: 11, fireflies: 12, fathom: 13, outlook: 14 }
 /** Fontes de convite e email (reuniões gravadas, Mail e Agenda do Mac): o nome vem do convite, um registro por email. */
-const INVITE_SOURCES = new Set(['granola', 'fireflies', 'fathom', 'macmail', 'maccal'])
+const INVITE_SOURCES = new Set(['granola', 'fireflies', 'fathom', 'macmail', 'maccal', 'outlook'])
 /** Convidado de reunião ou contato de email: nome completo do convite, um registro por email. */
 const fromInvite = (r: { source: string; extra_json: string }) => {
   if (INVITE_SOURCES.has(r.source)) return true

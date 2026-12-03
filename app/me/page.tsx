@@ -10,7 +10,7 @@ import './profile.css'
 
 export const dynamic = 'force-dynamic'
 
-const SOURCE_LABEL: Record<string, string> = { whatsapp: 'WhatsApp', linkedin: 'LinkedIn', google: 'Google', instagram: 'Instagram', vcard: 'iPhone', granola: 'Granola', imessage: 'iMessage', calls: 'Ligações', telegram: 'Telegram', messenger: 'Messenger', macmail: 'Mail', maccal: 'Agenda do Mac', fireflies: 'Fireflies', fathom: 'Fathom' }
+const SOURCE_LABEL: Record<string, string> = { whatsapp: 'WhatsApp', linkedin: 'LinkedIn', google: 'Google', instagram: 'Instagram', vcard: 'iPhone', granola: 'Granola', imessage: 'iMessage', calls: 'Ligações', telegram: 'Telegram', messenger: 'Messenger', macmail: 'Mail', maccal: 'Agenda do Mac', fireflies: 'Fireflies', fathom: 'Fathom', outlook: 'Outlook' }
 
 export default function ProfilePage() {
   const m = loadProfile(getDb())

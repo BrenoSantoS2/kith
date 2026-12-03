@@ -114,6 +114,13 @@ const GUIDES: Record<string, Method[]> = {
       <>Cole aqui embaixo. A chave fica só no seu computador. O Kith traz quem estava em cada reunião e, no chat, lê o resumo na hora.</>,
     ] },
   ],
+  outlook: [
+    { id: 'conta', label: 'Conta da Microsoft', finish: 'connect', steps: [
+      <>Clique em <b>conectar</b> e entre com a sua conta da Microsoft (Outlook.com, Hotmail ou a do trabalho) no navegador.</>,
+      <>O Kith traz quem estava nas suas reuniões e quem trocou email com você (só remetente, destinatários e data; nunca o texto). Os emails da caixa "Outros" ficam de fora.</>,
+      <>Em conta de empresa, o administrador pode precisar aprovar o Kith antes. Se aparecer esse aviso, peça pro TI aprovar o app "Kith".</>,
+    ] },
+  ],
   telegram: [
     { id: 'export', label: 'Exportar do Telegram Desktop', finish: 'drop', drop: 'Solte aqui a pasta do export (ou o result.json)', accept: '.json,.zip', steps: [
       <>Instale o {ext('https://desktop.telegram.org', 'Telegram Desktop')} (o app do computador) e entre na sua conta.</>,
@@ -455,6 +462,7 @@ const ACCOUNT: Record<string, { base: string; label: string; mode: 'oauth' | 'ke
   granola: { base: '/api/granola', label: 'Granola', mode: 'oauth' },
   fireflies: { base: '/api/meetings/fireflies', label: 'Fireflies', mode: 'key' },
   fathom: { base: '/api/meetings/fathom', label: 'Fathom', mode: 'key' },
+  outlook: { base: '/api/outlook', label: 'Outlook', mode: 'oauth' },
 }
 
 /** Último passo das fontes por conta: conectar (login ou chave) ou, já conectado, sincronizar e desconectar. */

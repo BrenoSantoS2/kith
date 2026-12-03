@@ -14,6 +14,7 @@ const BY_SOURCE: Record<string, SourceBadge> = {
   macmail: { key: 'macmail', label: 'Mail do Mac', logo: 'mail.svg' },
   fireflies: { key: 'fireflies', label: 'Fireflies', logo: 'fireflies.svg' },
   fathom: { key: 'fathom', label: 'Fathom', logo: 'fathom.svg' },
+  outlook: { key: 'outlook', label: 'Outlook', logo: 'outlook.svg' },
   maccal: { key: 'maccal', label: 'Agenda do Mac', logo: 'calendar.svg' },
   agenda: { key: 'agenda', label: 'Agenda do celular', logo: 'contacts.svg' },
 }

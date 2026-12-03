@@ -3,7 +3,7 @@ import type { DB } from '../db'
 // Todas as conexões que você tem com uma pessoa (unificada), canal por canal, com o link pra
 // abrir a pessoa naquela plataforma. Só metadados: contagens, datas, cargo; nunca conteúdo.
 
-export type ChannelKind = 'whatsapp' | 'imessage' | 'telegram' | 'messenger' | 'calls' | 'linkedin' | 'instagram' | 'gmail' | 'macmail' | 'calendar' | 'maccal' | 'granola' | 'fireflies' | 'fathom' | 'contacts'
+export type ChannelKind = 'whatsapp' | 'imessage' | 'telegram' | 'messenger' | 'calls' | 'linkedin' | 'instagram' | 'gmail' | 'macmail' | 'calendar' | 'maccal' | 'granola' | 'fireflies' | 'fathom' | 'outlook' | 'contacts'
 
 export type Channel = {
   kind: ChannelKind
@@ -109,6 +109,15 @@ export function loadChannels(db: DB, contactId: number): Channel[] {
         summary: [direct.n ? plural(direct.n, 'mensagem direta', 'mensagens diretas') : null, groups ? plural(groups, 'grupo em comum', 'grupos em comum') : null].filter(Boolean).join(' · ') || (x.facebook_friend ? 'amigos no Facebook' : `no seu ${tg ? 'Telegram' : 'Messenger'}`),
         details: [a.last ? `última ${fmtDate(a.last)}` : null].filter(Boolean) as string[],
         link: tg && /^user\d+$/.test(m.source_id) ? { href: `tg://user?id=${m.source_id.slice(4)}`, label: 'abrir no Telegram' } : null,
+      })
+    } else if (m.source === 'outlook') {
+      const mail = agg(`contact_id = ? AND ext_id LIKE 'mail:%'`, m.id)
+      const cal = agg(`contact_id = ? AND ext_id LIKE 'cal:%'`, m.id)
+      if (mail.n || cal.n) out.push({
+        kind: 'outlook', label: 'Outlook', logo: 'outlook.svg', contactId: m.id, last: [mail.last, cal.last].filter(Boolean).sort().pop() ?? null, weight: mail.n + mail.out * 2 + cal.n * 6,
+        summary: [mail.n ? `${plural(mail.n, 'email', 'emails')}${mail.out ? ` (${mail.out.toLocaleString('pt-BR')} seus)` : ''}` : null, cal.n ? plural(cal.n, 'reunião', 'reuniões') : null].filter(Boolean).join(' · '),
+        details: [cal.last ? `última reunião ${fmtDate(cal.last)}` : null, mail.last ? `último email ${fmtDate(mail.last)}` : null, m.source_id].filter(Boolean) as string[],
+        link: { href: `mailto:${m.source_id}`, label: 'mandar email' },
       })
     } else if (m.source === 'macmail') {
       const a = agg(`contact_id = ?`, m.id)

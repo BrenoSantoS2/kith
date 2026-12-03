@@ -6,6 +6,7 @@ import { anthropicKey, kithLicense } from '@/lib/settings'
 import { reportUsage } from '@/lib/usage-report'
 import { syncGranolaIfStale } from '@/lib/granola/sync'
 import { syncKeySourcesIfStale } from '@/lib/meetings/sync'
+import { syncOutlookIfStale } from '@/lib/outlook/sync'
 import { after } from 'next/server'
 import AppShell from './shell/app-shell'
 import { BOOT_SCRIPT } from './shell/boot-script'
@@ -24,7 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   // resumo de uso pro servidor do Kith (fontes conectadas e números, nunca conteúdo), sem atrasar a página
   after(() => reportUsage(db))
   // Granola conectado: traz as reuniões novas sozinho (no máximo a cada 6 horas), sem atrasar a página
-  if (!needsAccount) after(async () => { await syncGranolaIfStale(db); await syncKeySourcesIfStale(db) })
+  if (!needsAccount) after(async () => { await syncGranolaIfStale(db); await syncKeySourcesIfStale(db); await syncOutlookIfStale(db) })
   return (
     <html lang="pt-BR" className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} /></head>
