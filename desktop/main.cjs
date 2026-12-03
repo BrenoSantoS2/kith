@@ -100,8 +100,9 @@ async function handleLink() {
   }
 }
 
-// Atualização automática: o autoUpdater do próprio Electron (Squirrel.Mac) lendo os Releases do GitHub
-// pelo update.electronjs.org (grátis pra repositório público; pede o .zip "-mac" + "-arm64" e app assinado).
+// Atualização automática: o autoUpdater do próprio Electron (Squirrel.Mac / Squirrel.Windows) lendo os Releases do
+// GitHub pelo update.electronjs.org (grátis pra repositório público; no Mac pede o .zip "-mac" + "-arm64" e app
+// assinado; no Windows, o RELEASES e o .nupkg que o GitHub Actions anexa).
 function setupUpdates() {
   if (!app.isPackaged) return
   const feed = `https://update.electronjs.org/henriquegpb/kith/${process.platform}-${process.arch}/${app.getVersion()}`
@@ -127,7 +128,8 @@ function setupUpdates() {
       autoUpdater.quitAndInstall()
     }
   })
-  autoUpdater.checkForUpdates()
+  // Windows: logo depois de instalar, o Squirrel ainda segura a pasta e a busca falha; espera um minuto
+  setTimeout(() => autoUpdater.checkForUpdates(), process.argv.includes('--squirrel-firstrun') ? 60_000 : 0)
   setInterval(() => autoUpdater.checkForUpdates(), 4 * 60 * 60 * 1000)
 }
 
