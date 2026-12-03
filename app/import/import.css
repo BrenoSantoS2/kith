@@ -110,8 +110,9 @@
 .ki-actions { display: flex; align-items: center; gap: 8px; margin-top: auto; }
 .ki-ghost {
   display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: var(--radius-pill);
-  font-family: var(--font-mono); font-size: 12px; color: var(--color-metal-600); transition: background .15s, color .15s;
+  font-family: var(--font-sans); font-size: 13px; font-weight: 500; letter-spacing: -0.01em; color: var(--color-metal-600); transition: background .15s, color .15s;
 }
+.ki-ghost:disabled { opacity: .5; pointer-events: none; }
 .ki-ghost:hover { background: var(--color-stone-200); color: var(--color-ink); }
 
 @media (prefers-reduced-motion: reduce) { .ki-card[data-state='on'] .ki-dot::after { animation: none; } }
@@ -126,7 +127,7 @@
 .kh-stage {
   position: relative;
   width: 100%; max-width: 1080px; margin: 0 auto;
-  aspect-ratio: 1000 / 480;
+  aspect-ratio: 1000 / 580;
   margin-bottom: 36px; /* espaço pros rótulos das cabeças de baixo */
 }
 .kh-wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
@@ -291,3 +292,11 @@
 .ki-alert > div { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .ki-alert p { font-size: 14px; line-height: 1.5; color: var(--color-ink); }
 .ki-alert .ki-alert__how { font-size: 13px; color: var(--color-metal-700); }
+
+/* conta conectada (Granola): quem está conectado, sincronizar e desconectar */
+.ki-connect { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.ki-connect__row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ki-connect__who { font-size: 13px; color: var(--color-metal-600); }
+.ki-connect__who b { color: var(--color-ink); font-weight: 600; }
+.ki-connect__err { display: flex; align-items: flex-start; gap: 6px; font-size: 13px; line-height: 1.45; color: var(--color-metal-700); }
+.ki-connect__err svg { flex-shrink: 0; margin-top: 2px; color: #E5484D; }

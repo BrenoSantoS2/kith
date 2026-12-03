@@ -3,7 +3,7 @@ import type { DB } from '../db'
 // Todas as conexões que você tem com uma pessoa (unificada), canal por canal, com o link pra
 // abrir a pessoa naquela plataforma. Só metadados: contagens, datas, cargo; nunca conteúdo.
 
-export type ChannelKind = 'whatsapp' | 'linkedin' | 'instagram' | 'gmail' | 'calendar' | 'contacts'
+export type ChannelKind = 'whatsapp' | 'linkedin' | 'instagram' | 'gmail' | 'calendar' | 'granola' | 'contacts'
 
 export type Channel = {
   kind: ChannelKind
@@ -95,6 +95,15 @@ export function loadChannels(db: DB, contactId: number): Channel[] {
         link: { href: `https://calendar.google.com/calendar/r/search?q=${encodeURIComponent(emails[0] ?? m.source_id)}`, label: 'ver na agenda' },
       })
       if (x.origin === 'contacts') out.push(contactsCard(m, 'Contatos do Google', 'google.svg', phones, emails))
+    } else if (m.source === 'granola') {
+      const a = agg(`contact_id = ?`, m.id)
+      const lastMeeting = x.last_meeting as { title?: string | null; url?: string | null } | undefined
+      if (a.n) out.push({
+        kind: 'granola', label: 'Granola', logo: 'granola.png', contactId: m.id, last: a.last, weight: a.n * 6,
+        summary: plural(a.n, 'reunião gravada', 'reuniões gravadas'),
+        details: [a.last ? `última ${fmtDate(a.last)}` : null, lastMeeting?.title ? `“${lastMeeting.title}”` : null].filter(Boolean) as string[],
+        link: lastMeeting?.url ? { href: lastMeeting.url, label: 'abrir a última nota' } : null,
+      })
     } else if (m.source === 'vcard') {
       out.push(x.origin === 'instagram_sync' ? contactsCard(m, 'Agenda do celular (via Instagram)', 'contacts.svg', phones, emails) : contactsCard(m, 'Contatos do iPhone', 'apple.svg', phones, emails))
     }

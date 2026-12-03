@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { DATA_DIR, refreshStats, type DB } from '../db'
 import { importGoogle } from './google'
+import { importGranola } from './granola'
 import { importInstagram } from './instagram'
 import { importLinkedin } from './linkedin'
 import { Store, type ImportOptions, type ImportResult } from './shared/store'
@@ -13,6 +14,7 @@ export const IMPORTERS = {
   instagram: importInstagram,
   vcard: importVcard,
   google: importGoogle,
+  granola: importGranola,
 } as const
 
 export type Source = keyof typeof IMPORTERS

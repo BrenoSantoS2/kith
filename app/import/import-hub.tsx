@@ -3,33 +3,34 @@ import { FileArchive, LogIn, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { KithMark } from '../kith-mark'
-import ImportCard, { type Last, type Source } from './import-card'
+import ImportCard, { type Conn, type Last, type Source } from './import-card'
 
 // Tela de importar: o Kith no meio e um fio até cada fonte. Fonte ativa = fio aceso com um degradê
 // correndo da fonte até o Kith; desligada = fio tracejado e parado. O LinkedIn tem duas "cabeças"
 // (arquivo exportado e login no app) cujos fios se juntam num só antes de chegar no Kith.
 // Clicar numa fonte abre o card dela num modal.
 
-export type HubItem = { source: Source; count: number; last: Last }
+export type HubItem = { source: Source; count: number; last: Last; conn?: Conn }
 type State = 'off' | 'on' | 'warn' | 'failed' | 'soon'
 type Pt = { x: number; y: number }
 
-const W = 1000, H = 480
-const CENTER: Pt = { x: 500, y: 240 }
+const W = 1000, H = 580
+const CENTER: Pt = { x: 500, y: 290 }
 const JUNCTION: Pt = { x: 735, y: 140 } // onde os dois fios do LinkedIn viram um
 // o ícone do Kith (72×72 unidades, centrado em CENTER): os fios entram no meio do lado esquerdo e do direito
 const HALF = 36
 const IN_L: Pt = { x: CENTER.x - HALF, y: CENTER.y }
 const IN_R: Pt = { x: CENTER.x + HALF, y: CENTER.y }
 const entry = (p: Pt) => (p.x < CENTER.x ? IN_L : IN_R)
-// posição de cada cabeça (unidades do viewBox 1000×480)
+// posição de cada cabeça (unidades do viewBox 1000×580)
 const POS: Record<string, Pt> = {
-  whatsapp: { x: 130, y: 80 },
-  instagram: { x: 130, y: 240 },
-  vcard: { x: 130, y: 400 },
-  linkedin: { x: 870, y: 80 },
-  'linkedin-login': { x: 870, y: 200 },
-  google: { x: 870, y: 400 },
+  whatsapp: { x: 130, y: 90 },
+  instagram: { x: 130, y: 290 },
+  vcard: { x: 130, y: 490 },
+  linkedin: { x: 870, y: 70 },
+  'linkedin-login': { x: 870, y: 205 },
+  google: { x: 870, y: 340 },
+  granola: { x: 870, y: 475 },
 }
 
 const stateOf = (last: Last): State => (!last ? 'off' : last.status === 'ok' ? 'on' : last.status === 'failed' ? 'failed' : 'warn')
@@ -123,7 +124,7 @@ export default function ImportHub({ items }: { items: HubItem[] }) {
     return () => { window.removeEventListener('dragover', guard); window.removeEventListener('drop', guard) }
   }, [])
 
-  const heads = ['whatsapp', 'instagram', 'vcard', 'linkedin', 'google'].filter((k) => by[k])
+  const heads = ['whatsapp', 'instagram', 'vcard', 'linkedin', 'google', 'granola'].filter((k) => by[k])
   const stateFor = (k: string): State => (k === 'linkedin-login' ? 'soon' : stateOf(by[k]?.last ?? null))
   const subFor = (k: string) => {
     const st = stateFor(k)
@@ -190,7 +191,7 @@ export default function ImportHub({ items }: { items: HubItem[] }) {
               <div className="ki-actions"><button type="button" className="btn btn-primary gap-2" disabled>entrar no LinkedIn</button></div>
             </div>
           ) : by[selected] ? (
-            <ImportCard key={selected} source={by[selected].source} count={by[selected].count} last={by[selected].last} />
+            <ImportCard key={selected} source={by[selected].source} count={by[selected].count} last={by[selected].last} conn={by[selected].conn} />
           ) : null}
         </Modal>
       )}

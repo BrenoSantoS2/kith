@@ -5,7 +5,7 @@ import { ANSWER_STYLE } from './answer-style'
 import { attachedText, attachSize, historyAttachSize, MAX_CHAT_ATTACH, toBlocks, uiFiles, type Attachment, type UiFile } from './attachments'
 import { CONTEXT_TAG, prefetch, quickSystemPrompt } from './quick'
 import { selfContext } from './self'
-import { runTool, TOOL_LABEL, TOOLS } from './tools'
+import { runTool, TOOL_LABEL, toolsFor } from './tools'
 
 // O harness: loop de tool use sobre o banco local, com streaming pro navegador.
 // Cada mensagem é guardada exatamente como veio da API (com thinking e blocos de fallback),
@@ -182,6 +182,8 @@ export async function runChat(db: DB, chatId: number | null, text: string | null
     db.prepare(`UPDATE chat SET ${column} = ? WHERE id = ?`).run(system, chatId)
   }
   const cfg = MODES[mode]
+  // as ferramentas valem pra conversa toda (Granola conectado no meio dela só entra na próxima pergunta)
+  const tools = toolsFor(db)
   try {
     for (let step = 0; step < cfg.maxSteps; step++) {
       // trocar de modo ou de modelo no meio da conversa é seguro: a API descarta o raciocínio que o modelo
@@ -196,13 +198,13 @@ export async function runChat(db: DB, chatId: number | null, text: string | null
       }
       const stream = mode === 'rapido'
         // rápido: Haiku, só as ferramentas locais, sem web (o Haiku não tem fallback no servidor)
-        ? client.beta.messages.stream({ ...common, max_tokens: 16000, betas: ['thinking-binding-controls-2026-08-01'], tools: TOOLS }, { signal })
+        ? client.beta.messages.stream({ ...common, max_tokens: 16000, betas: ['thinking-binding-controls-2026-08-01'], tools }, { signal })
         : client.beta.messages.stream({
           ...common,
           max_tokens: 64000,
           betas: ['server-side-fallback-2026-07-01', 'thinking-binding-controls-2026-08-01'],
           fallbacks: 'default',
-          tools: [...TOOLS, { type: 'web_search_20260209', name: 'web_search', max_uses: MAX_WEB_SEARCHES }],
+          tools: [...tools, { type: 'web_search_20260209', name: 'web_search', max_uses: MAX_WEB_SEARCHES }],
         }, { signal })
       stream.on('streamEvent', (ev) => {
         if (ev.type === 'content_block_start' && ev.content_block.type === 'server_tool_use') {
@@ -234,7 +236,7 @@ export async function runChat(db: DB, chatId: number | null, text: string | null
         names.see(u.input)
         emit({ t: 'tool', id: u.id, name: u.name, ...toolStep(u.name, u.input, names.map) })
         try {
-          results.push({ type: 'tool_result', tool_use_id: u.id, content: capToolResult(JSON.stringify(runTool(db, u.name, u.input))) })
+          results.push({ type: 'tool_result', tool_use_id: u.id, content: capToolResult(JSON.stringify(await runTool(db, u.name, u.input))) })
           emit({ t: 'tool_done', id: u.id, ok: true })
         } catch (e) {
           results.push({ type: 'tool_result', tool_use_id: u.id, content: (e as Error).message, is_error: true })

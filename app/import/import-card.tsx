@@ -1,13 +1,15 @@
 'use client'
 import { useRouter } from 'next/navigation'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowsClockwise, CaretDown, FileArrowDown, GearSix, WarningCircle } from '@phosphor-icons/react'
+import { ArrowsClockwise, CaretDown, FileArrowDown, GearSix, LinkSimple, WarningCircle } from '@phosphor-icons/react'
 import { GlidePillTabs } from '@/components/microkit/glide-pill-tabs'
 import './import.css'
 import { useOs, type Os } from '../shell/platform'
 
 export type Last = { at: string; status: string; stats: Record<string, number>; errors: { msg: string }[]; path: string } | null
 export type Source = { key: string; logo: string; label: string; hint: string; placeholder: string; brand: string }
+/** Fonte conectada por conta (Granola): de quem é a conta, última sincronização e o último erro. */
+export type Conn = { connected: boolean; email: string | null; syncedAt: string | null; error: string | null }
 
 /** Nome humano de cada contador do importador (o que não estiver aqui aparece cru). */
 const STAT_LABEL: Record<string, string> = {
@@ -19,7 +21,7 @@ const STAT_LABEL: Record<string, string> = {
   txt_messages: 'mensagens', connections: 'conexões', messages: 'mensagens', migrated_urls: 'URLs migradas', aliased_by_name: 'perfis reconhecidos pelo nome',
   followers: 'seguidores', following: 'seguindo', mutual: 'mútuos', dm_threads: 'conversas', dm_messages: 'mensagens', dm_linked: 'DMs ligadas a perfis',
   cards: 'cartões', phones: 'telefones', emails: 'emails', contacts_cards: 'contatos', meetings: 'reuniões', meetings_too_big: 'reuniões grandes ignoradas',
-  meetings_declined: 'reuniões recusadas', meetings_not_mine: 'reuniões de outra agenda', emails_sent: 'emails enviados', emails_received: 'emails recebidos',
+  meetings_declined: 'reuniões recusadas', meetings_without_people: 'notas sem convidados', meetings_not_mine: 'reuniões de outra agenda', emails_sent: 'emails enviados', emails_received: 'emails recebidos',
   emails_bulk: 'newsletters/automáticos ignorados', emails_mass: 'disparos ignorados', emails_no_date: 'emails sem data', removed_automated: 'automáticos limpos',
 }
 const HIDDEN = new Set(['me_detected', 'me_emails', 'self_detected', 'contacts'])
@@ -28,7 +30,7 @@ const SUMMARY = ['threads', 'interactions', 'connections', 'messages', 'dm_messa
 
 // Como conseguir os dados de cada fonte: passos numerados, um conjunto por jeito de importar.
 // O último passo é a ação: soltar o arquivo aqui (ou clicar pra escolher) ou conectar o WhatsApp Desktop.
-type Method = { id: string; label: string; steps: React.ReactNode[]; finish: 'drop' | 'desktop'; drop?: string; accept?: string }
+type Method = { id: string; label: string; steps: React.ReactNode[]; finish: 'drop' | 'desktop' | 'connect'; drop?: string; accept?: string }
 // abre direto em Ajustes do Sistema › Privacidade e Segurança › Acesso Total ao Disco
 const DISK_ACCESS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles'
 const ext = (href: string, text: string) => <a href={href} target="_blank" rel="noreferrer">{text}</a>
@@ -61,6 +63,13 @@ const GUIDES: Record<string, Method[]> = {
     { id: 'takeout', label: 'Google Takeout', finish: 'drop', drop: 'Solte aqui os .zip do Takeout, todos de uma vez (ou a pasta extraída)', accept: '.zip', steps: [
       <>Abra o {ext('https://takeout.google.com', 'Google Takeout')} e clique em <b>Desmarcar tudo</b>.</>,
       <>Marque <b>Contatos</b>, <b>Agenda</b> e <b>Gmail</b> e crie a exportação. O link chega por email. Do Gmail, o Kith só lê quem mandou, pra quem e quando.</>,
+    ] },
+  ],
+  granola: [
+    { id: 'mcp', label: 'Conta do Granola', finish: 'connect', steps: [
+      <>Clique em <b>conectar</b> e entre com a sua conta do Granola no navegador. Depois é só voltar pro Kith.</>,
+      <>O Kith traz quem estava em cada reunião (pelo email, que junta com as outras fontes) e se atualiza sozinho. O resumo de uma reunião ele busca na hora, quando você pergunta no chat.</>,
+      <>No plano grátis do Granola entram as reuniões dos últimos 30 dias; nos pagos, todas. Em conta Enterprise, o admin do Granola precisa liberar o acesso por MCP antes.</>,
     ] },
   ],
   vcard: [
@@ -150,7 +159,7 @@ function useSmoothHeight(outer: React.RefObject<HTMLElement | null>, inner: Reac
   }, [outer, inner])
 }
 
-export default function ImportCard({ source, count, last }: { source: Source; count: number; last: Last }) {
+export default function ImportCard({ source, count, last, conn }: { source: Source; count: number; last: Last; conn?: Conn }) {
   const router = useRouter()
   const [path, setPath] = useState(last?.path && source.key !== 'whatsapp' ? last.path : '')
   const [me, setMe] = useState('')
@@ -258,7 +267,8 @@ export default function ImportCard({ source, count, last }: { source: Source; co
   const stateLabel = { off: 'desligado', on: 'ativo', warn: 'com erros', failed: 'falhou' }[state]
   const stats = last ? Object.entries(last.stats).filter(([k, v]) => v && !HIDDEN.has(k)) : []
   const summary = SUMMARY.filter((k) => last?.stats[k]).slice(0, 2)
-  const resync = !!last && source.key !== 'whatsapp' && !!path // reimporta do mesmo lugar da última vez
+  const byPath = source.key !== 'granola' // o Granola vem pela conta, não por arquivo
+  const resync = !!last && source.key !== 'whatsapp' && byPath && !!path // reimporta do mesmo lugar da última vez
 
   return (
     <div ref={card} className="ki-card" data-state={state} data-drag={dragging || undefined} style={{ ['--brand' as string]: source.brand }} {...dragProps}>
@@ -290,7 +300,9 @@ export default function ImportCard({ source, count, last }: { source: Source; co
             <li className="ki-step ki-step--do">
               <span className="ki-step__n">{method.steps.length + 1}</span>
               <div className="ki-step__body">
-                {method.finish === 'desktop' ? (
+                {method.finish === 'connect' ? (
+                  <GranolaAction conn={conn} onMsg={setMsg} />
+                ) : method.finish === 'desktop' ? (
                   <button disabled={busy} onClick={() => run({ path: '' })} className="btn btn-primary gap-2">
                     <ArrowsClockwise size={14} weight="bold" className={busy ? 'animate-spin' : ''} />
                     {busy ? 'importando…' : last ? 'sincronizar o WhatsApp Desktop' : 'conectar WhatsApp Desktop'}
@@ -357,9 +369,11 @@ export default function ImportCard({ source, count, last }: { source: Source; co
             <ArrowsClockwise size={14} weight="bold" className={busy ? 'animate-spin' : ''} />{busy ? 'importando…' : 'reimportar do mesmo lugar'}
           </button>
         )}
-        <button type="button" onClick={() => setConfig((c) => !c)} className="ki-ghost" aria-expanded={config}>
-          <GearSix size={14} weight="fill" /> {config ? 'fechar' : 'digitar o caminho'}
-        </button>
+        {byPath && (
+          <button type="button" onClick={() => setConfig((c) => !c)} className="ki-ghost" aria-expanded={config}>
+            <GearSix size={14} weight="fill" /> {config ? 'fechar' : 'digitar o caminho'}
+          </button>
+        )}
         {last && last.errors.length > 0 && (
           <div ref={errWrap} className="ki-err">
             <button type="button" className="ki-err__pill" onClick={() => setErrOpen((o) => !o)} aria-expanded={errOpen}>
@@ -370,6 +384,77 @@ export default function ImportCard({ source, count, last }: { source: Source; co
         )}
       </div>
       </div>
+    </div>
+  )
+}
+
+/** Último passo do Granola: conectar a conta (login no navegador) ou, já conectado, sincronizar e desconectar. */
+function GranolaAction({ conn, onMsg }: { conn?: Conn; onMsg: (text: string | null) => void }) {
+  const router = useRouter()
+  const [status, setStatus] = useState<Conn>(conn ?? { connected: false, email: null, syncedAt: null, error: null })
+  const [phase, setPhase] = useState<'idle' | 'waiting' | 'syncing'>('idle')
+  useEffect(() => { if (conn) setStatus(conn) }, [conn])
+
+  async function sync() {
+    setPhase('syncing'); onMsg(null)
+    try {
+      const r = await fetch('/api/granola/sync', { method: 'POST' })
+      if (!r.ok) onMsg(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? 'não deu pra sincronizar o Granola')
+    } finally {
+      setPhase('idle')
+      router.refresh()
+    }
+  }
+
+  // login aberto no navegador: confere a cada 2 s até a conta aparecer (desiste depois de 10 min)
+  useEffect(() => {
+    if (phase !== 'waiting') return
+    const started = Date.now()
+    const t = setInterval(async () => {
+      const s = (await fetch('/api/granola').then((r) => r.json()).catch(() => null)) as Conn | null
+      if (s?.connected) { clearInterval(t); setStatus(s); void sync() }
+      else if (Date.now() - started > 10 * 60 * 1000) { clearInterval(t); setPhase('idle') }
+    }, 2000)
+    return () => clearInterval(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase])
+
+  async function connect() {
+    onMsg(null)
+    const r = await fetch('/api/granola/connect', { method: 'POST' })
+    const body = (await r.json().catch(() => null)) as { url?: string; error?: string } | null
+    if (!body?.url) { onMsg(body?.error ?? 'não deu pra abrir o login do Granola'); return }
+    window.open(body.url, '_blank') // no app, abre no navegador padrão
+    setPhase('waiting')
+  }
+
+  async function disconnect() {
+    await fetch('/api/granola', { method: 'DELETE' })
+    setStatus({ connected: false, email: null, syncedAt: null, error: null })
+    router.refresh()
+  }
+
+  if (!status.connected) return (
+    <div className="ki-connect">
+      <button disabled={phase !== 'idle'} onClick={connect} className="btn btn-primary gap-2">
+        <LinkSimple size={14} weight="bold" />
+        {phase === 'waiting' ? 'esperando o login no navegador…' : phase === 'syncing' ? 'trazendo as reuniões…' : 'conectar o Granola'}
+      </button>
+      {phase === 'waiting' && <button type="button" className="ki-ghost" onClick={connect}>abrir o login de novo</button>}
+      {status.error && phase === 'idle' && <p className="ki-connect__err"><WarningCircle size={13} weight="fill" />{status.error}</p>}
+    </div>
+  )
+  return (
+    <div className="ki-connect">
+      <p className="ki-connect__who">conectado{status.email ? <> como <b>{status.email}</b></> : null}</p>
+      <div className="ki-connect__row">
+        <button disabled={phase !== 'idle'} onClick={sync} className="btn btn-primary gap-2">
+          <ArrowsClockwise size={14} weight="bold" className={phase === 'syncing' ? 'animate-spin' : ''} />
+          {phase === 'syncing' ? 'trazendo as reuniões…' : 'sincronizar agora'}
+        </button>
+        <button type="button" className="ki-ghost" onClick={disconnect} disabled={phase !== 'idle'}>desconectar</button>
+      </div>
+      {status.error && phase === 'idle' && <p className="ki-connect__err"><WarningCircle size={13} weight="fill" />{status.error}</p>}
     </div>
   )
 }

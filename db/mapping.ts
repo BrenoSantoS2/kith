@@ -154,8 +154,8 @@ export function rebuildMap(db: DB, now = Date.now()) {
   const smallGroupsByContact = new Map<number, number>()
   for (const g of small) for (const c of membersOf.get(g.id)!) smallGroupsByContact.set(c, (smallGroupsByContact.get(c) ?? 0) + 1)
 
-  // reunião na agenda é encontro de verdade (vale como resposta)
-  const meetings = new Map((db.prepare(`SELECT COALESCE(s.person_id, i.contact_id) pid, count(*) n FROM interaction i JOIN contact_stats s ON s.contact_id = i.contact_id WHERE i.ext_id LIKE 'cal:%' GROUP BY pid`).all() as { pid: number; n: number }[]).map((r) => [r.pid, r.n]))
+  // reunião (na agenda do Google ou gravada no Granola) é encontro de verdade (vale como resposta)
+  const meetings = new Map((db.prepare(`SELECT COALESCE(s.person_id, i.contact_id) pid, count(*) n FROM interaction i JOIN contact_stats s ON s.contact_id = i.contact_id WHERE i.ext_id LIKE 'cal:%' OR i.source = 'granola' GROUP BY pid`).all() as { pid: number; n: number }[]).map((r) => [r.pid, r.n]))
   const tierOf = new Map<number, { tier: Tier; score: number; named: boolean; groupMsgs: number; smallGroups: number }>()
   const selfIds = new Set<number>()
   for (const [primary, rowsOf] of cluster) {

@@ -6,6 +6,7 @@ const BY_SOURCE: Record<string, SourceBadge> = {
   linkedin: { key: 'linkedin', label: 'LinkedIn', logo: 'linkedin.svg' },
   instagram: { key: 'instagram', label: 'Instagram', logo: 'instagram.svg' },
   vcard: { key: 'vcard', label: 'Contatos do iPhone', logo: 'apple.svg' },
+  granola: { key: 'granola', label: 'Granola', logo: 'granola.png' },
   agenda: { key: 'agenda', label: 'Agenda do celular', logo: 'contacts.svg' },
 }
 const GOOGLE: Record<string, SourceBadge> = {

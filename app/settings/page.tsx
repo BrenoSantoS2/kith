@@ -37,7 +37,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <summary><ShieldCheck size={16} aria-hidden />O que sai do seu {device}<ChevronDown size={16} className="ml-auto" aria-hidden /></summary>
           <p>
             Sua pergunta e o que as ferramentas acharam na rede (nome, cargo, empresa, proximidade, contagens e datas de conversa, nomes de grupos em comum),
-            os trechos de mensagens do WhatsApp e do Instagram que o chat buscou pra responder (o texto fica guardado só no seu banco local) e os arquivos que
+            os trechos de mensagens do WhatsApp e do Instagram que o chat buscou pra responder (o texto fica guardado só no seu banco local), os resumos de
+            reunião que ele leu no Granola (com o Granola conectado: o acesso fica só no seu banco local, e o app fala direto com o Granola) e os arquivos que
             você anexar. Telefones e emails da rede, nunca. Buscas na web levam só nome, empresa e cargo. Na IA do Kith, isso passa pelo servidor do Kith a
             caminho da IA, que só conta a pergunta e não guarda o conteúdo. Com a sua chave, vai direto pra Anthropic.
           </p>

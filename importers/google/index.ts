@@ -26,6 +26,12 @@ const SKIP_DOMAINS = /(^|\.)(resource\.calendar\.google\.com|group\.calendar\.go
 /** Plataformas de disparo: o remetente nunca é uma pessoa. */
 const BULK_DOMAINS = /(^|\.)(customer\.io|sendgrid\.net|mailchimp\.com|mcsv\.net|mailgun\.org|amazonses\.com|sparkpostmail\.com|hubspotemail\.net|intercom-mail\.com|mandrillapp\.com|postmarkapp\.com|substack\.com|beehiiv\.com|rdstation\.com\.br)$|unsubscribe|bounce/i
 
+/** Endereço que não é pessoa: sala/recurso da agenda, plataforma de disparo ou conta de função (no-reply, suporte…). */
+export function isAutomatedEmail(email: string) {
+  const domain = email.split('@')[1] ?? ''
+  return SKIP_DOMAINS.test(domain) || BULK_DOMAINS.test(domain) || BULK_FROM.test(email)
+}
+
 function isBulk(h: MailHeaders): boolean {
   if (h['list-unsubscribe'] || h['list-id']) return true
   if (/^(bulk|list|junk)$/i.test(h.precedence ?? '')) return true
@@ -68,12 +74,8 @@ export function importGoogle(store: Store, root: string, opts: ImportOptions = {
 
   // ── limpeza: o filtro de remetente automático melhora com o tempo; o que um import antigo deixou
   //    passar e hoje seria descartado sai (só contatos vindos de Gmail/Agenda, nunca da sua agenda)
-  const isAutomated = (email: string) => {
-    const domain = email.split('@')[1] ?? ''
-    return SKIP_DOMAINS.test(domain) || BULK_DOMAINS.test(domain) || BULK_FROM.test(email)
-  }
   const stale = (store.db.prepare(`SELECT id, source_id FROM contact WHERE source = 'google' AND json_extract(extra_json, '$.origin') IN ('gmail', 'calendar')`).all() as { id: number; source_id: string }[])
-    .filter((c) => isAutomated(c.source_id))
+    .filter((c) => isAutomatedEmail(c.source_id))
   for (const c of stale) store.db.prepare(`DELETE FROM contact WHERE id = ?`).run(c.id)
   if (stale.length) store.stats.removed_automated = stale.length
 

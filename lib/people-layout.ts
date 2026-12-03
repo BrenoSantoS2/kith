@@ -73,7 +73,7 @@ function compute(db: DB, lens: PeopleLens): PeopleLayout {
 
   // ── grupos ────────────────────────────────────────────────────────────────
   // círculo -> empresa (5+) -> setor -> por onde você conhece (fonte) -> "outros" da camada
-  const SOURCE_NAME: Record<string, string> = { whatsapp: 'Pelo WhatsApp', instagram: 'Pelo Instagram', vcard: 'Da sua agenda', google: 'Do Gmail e da Agenda', linkedin: 'Do LinkedIn' }
+  const SOURCE_NAME: Record<string, string> = { whatsapp: 'Pelo WhatsApp', instagram: 'Pelo Instagram', vcard: 'Da sua agenda', google: 'Do Gmail e da Agenda', linkedin: 'Do LinkedIn', granola: 'Das reuniões do Granola' }
   const groups = new Map<string, Row[]>()
   const push = (k: string, r: Row) => { const l = groups.get(k); if (l) l.push(r); else groups.set(k, [r]) }
   const companyCount = new Map<string, number>()

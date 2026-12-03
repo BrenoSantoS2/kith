@@ -6,6 +6,8 @@ import { introducersFor, loadCompany } from '../companies'
 import { loadPerson } from '../person'
 import { listContacts, type TierFilter } from '../queries'
 import { relationshipDynamics } from './dynamics'
+import { granolaStatus } from '../granola/mcp'
+import { meetingNotes, MEETING_TOOL } from './meetings'
 import { addMemory, notesByPerson, removeMemory } from './memory'
 import { readConversation, searchMessages } from './messages'
 import { businessCircle } from './self'
@@ -399,6 +401,9 @@ Use pra: quem já falou de um alvo/empresa (é assim que se descobre que um amig
   },
 ]
 
+/** As ferramentas desta conversa: as do banco local e, com o Granola conectado, a das reuniões. */
+export const toolsFor = (db: DB): Anthropic.Beta.BetaTool[] => (granolaStatus(db).connected ? [...TOOLS, MEETING_TOOL] : TOOLS)
+
 export const TOOL_LABEL: Record<string, string> = {
   search_people: 'Buscando na rede',
   get_person: 'Lendo o perfil',
@@ -412,6 +417,7 @@ export const TOOL_LABEL: Record<string, string> = {
   read_conversation: 'Lendo a conversa',
   remember: 'Guardando na memória',
   forget: 'Apagando da memória',
+  meeting_notes: 'Lendo as reuniões no Granola',
   web_search: 'Pesquisando na web',
 }
 
@@ -431,6 +437,13 @@ export function runTool(db: DB, name: string, input: unknown): unknown {
     case 'read_conversation': return readConversation(db, { person_id: Number.isInteger(Number(i.person_id)) && i.person_id != null ? Number(i.person_id) : undefined, chat: typeof i.chat === 'string' ? i.chat : undefined, before: typeof i.before === 'string' ? i.before : undefined, limit: typeof i.limit === 'number' ? i.limit : undefined })
     case 'remember': if (typeof i.fact !== 'string') throw new Error('fact obrigatório'); return { saved: addMemory(db, i.fact, Number.isInteger(Number(i.person_id)) && i.person_id != null ? Number(i.person_id) : undefined) }
     case 'forget': if (!Number.isInteger(id)) throw new Error('id inválido'); return { removed: removeMemory(db, id) }
+    // a única que sai do computador (busca no Granola): devolve uma Promise
+    case 'meeting_notes': return meetingNotes(db, {
+      person_id: Number.isInteger(Number(i.person_id)) && i.person_id != null ? Number(i.person_id) : undefined,
+      query: typeof i.query === 'string' ? i.query : undefined,
+      meeting_ids: Array.isArray(i.meeting_ids) ? i.meeting_ids.filter((x): x is string => typeof x === 'string') : undefined,
+      limit: typeof i.limit === 'number' ? i.limit : undefined,
+    })
     default: throw new Error(`ferramenta desconhecida: ${name}`)
   }
 }

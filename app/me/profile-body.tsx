@@ -8,7 +8,7 @@ import { Avatar } from '../avatar'
 
 const Atlas = dynamic(() => import('./atlas'), { ssr: false, loading: () => <div className="kp-map kp-map--loading" /> })
 
-const LOGO: Record<string, string> = { whatsapp: 'whatsapp', linkedin: 'linkedin', google: 'google', instagram: 'instagram', vcard: 'apple', agenda: 'contacts' }
+const LOGO: Record<string, string> = { whatsapp: 'whatsapp.svg', linkedin: 'linkedin.svg', google: 'google.svg', instagram: 'instagram.svg', vcard: 'apple.svg', agenda: 'contacts.svg', granola: 'granola.png' }
 const TIER: Record<string, string> = { proximo: 'próximo', conhecido: 'conhecido' }
 const PAGE = 100
 
@@ -98,7 +98,7 @@ export default function ProfileBody({ people, circles }: { people: AtlasPerson[]
                 </span>
               </span>
               <span className="truncate text-[14px] text-metal-700">{p.place ? (p.place.precise && p.place.region ? `${p.place.city}, ${p.place.region}` : p.place.city) : <span className="text-border-strong">—</span>}</span>
-              <span className="flex items-center gap-1">{p.sources.map((s) => LOGO[s] && <img key={s} src={`/logos/${LOGO[s]}.svg`} alt={s} title={s} className="size-4" />)}</span>
+              <span className="flex items-center gap-1">{p.sources.map((s) => LOGO[s] && <img key={s} src={`/logos/${LOGO[s]}`} alt={s} title={s} className="size-4" />)}</span>
               <span><span className="chip !py-0.5 !text-[12px]" data-tier={p.tier}>{TIER[p.tier] ?? p.tier}</span></span>
             </Link>
           ))}
