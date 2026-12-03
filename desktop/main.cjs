@@ -1,9 +1,27 @@
-// App de Mac do Kith: sobe o servidor Next (standalone) num processo filho e abre a janela apontando pra ele.
+// App do Kith (Mac e Windows): sobe o servidor Next (standalone) num processo filho e abre a janela apontando pra ele.
 // Dev: KITH_DEV_URL=http://localhost:3000 pnpm desktop:dev (usa o `pnpm dev` que já está rodando).
 const { app, autoUpdater, BrowserWindow, Menu, dialog, nativeTheme, shell, utilityProcess } = require('electron')
 const fs = require('node:fs')
 const net = require('node:net')
 const path = require('node:path')
+
+const mac = process.platform === 'darwin'
+
+// Windows: o instalador (Squirrel) abre o app com --squirrel-install/updated/uninstall só pra criar ou tirar os atalhos.
+// Nesses casos o app faz isso e fecha, sem subir nada (é o que o electron-squirrel-startup faz).
+if (process.platform === 'win32' && squirrelEvent()) return
+
+function squirrelEvent() {
+  const cmd = process.argv[1]
+  if (!['--squirrel-install', '--squirrel-updated', '--squirrel-uninstall', '--squirrel-obsolete'].includes(cmd)) return false
+  const update = path.resolve(path.dirname(process.execPath), '..', 'Update.exe')
+  const exe = path.basename(process.execPath)
+  const run = (args) => { try { require('node:child_process').spawn(update, args, { detached: true }).on('error', () => {}) } catch {} }
+  if (cmd === '--squirrel-install' || cmd === '--squirrel-updated') run(['--createShortcut', exe])
+  if (cmd === '--squirrel-uninstall') run(['--removeShortcut', exe])
+  setTimeout(() => app.quit(), 1000)
+  return true
+}
 
 app.setName('Kith')
 // ~/Library/Application Support/Kith: fora da Mesa/Documentos (que o iCloud sincroniza)
@@ -22,6 +40,9 @@ let quitting = false
 // No Mac o link chega pelo evento open-url, que pode vir antes do app terminar de abrir: guarda e trata depois.
 let pendingLink = null
 if (app.isPackaged) app.setAsDefaultProtocolClient('kith')
+// Windows: o link chega como argumento do programa, na primeira abertura ou numa segunda instância (abaixo)
+const linkFrom = (argv) => argv.find((a) => typeof a === 'string' && a.startsWith('kith://')) ?? null
+if (!mac) pendingLink = linkFrom(process.argv)
 app.on('open-url', (event, url) => {
   event.preventDefault()
   pendingLink = url
@@ -30,7 +51,11 @@ app.on('open-url', (event, url) => {
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on('second-instance', () => focusOrCreate())
+  app.on('second-instance', (_event, argv) => {
+    const link = linkFrom(argv)
+    if (link) { pendingLink = link; if (baseUrl) handleLink() }
+    focusOrCreate()
+  })
   app.whenReady().then(start)
 }
 
@@ -122,8 +147,8 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1440, height: 920, minWidth: 900, minHeight: 600,
     show: false,
-    titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 16, y: 14 },
+    // Mac: botões da janela dentro do app; Windows: barra de título normal, com o menu escondido (aparece no Alt)
+    ...(mac ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 14 } } : { autoHideMenuBar: true }),
     backgroundColor: dark ? '#282B2F' : '#EDEDEB', // --color-stone-200 (fundo do shell)
     webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, preload: path.join(__dirname, 'preload.cjs') },
   })
@@ -215,7 +240,7 @@ async function waitUntilUp(url, timeoutMs) {
 
 function buildMenu() {
   return Menu.buildFromTemplate([
-    { role: 'appMenu' },
+    ...(mac ? [{ role: 'appMenu' }] : [{ label: 'Arquivo', submenu: [{ role: 'quit', label: 'Sair' }] }]),
     { role: 'editMenu' },
     {
       label: 'Visualizar',
@@ -230,7 +255,7 @@ function buildMenu() {
         { role: 'togglefullscreen', label: 'Tela cheia' },
       ],
     },
-    { role: 'windowMenu' },
+    ...(mac ? [{ role: 'windowMenu' }] : []),
     {
       role: 'help',
       submenu: [
@@ -241,7 +266,8 @@ function buildMenu() {
   ])
 }
 
-app.on('window-all-closed', () => {}) // Mac: fechar a janela não encerra o app; reabre pelo Dock
+// Mac: fechar a janela não encerra o app (reabre pelo Dock). Windows: fechar a janela fecha o app, como é o normal lá.
+app.on('window-all-closed', () => { if (!mac) app.quit() })
 app.on('before-quit', () => {
   quitting = true
   server?.kill()

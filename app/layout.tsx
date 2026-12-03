@@ -8,6 +8,7 @@ import { after } from 'next/server'
 import AppShell from './shell/app-shell'
 import { BOOT_SCRIPT } from './shell/boot-script'
 import Welcome from './welcome'
+import { PlatformProvider } from './shell/platform'
 import './globals.css'
 import './shell/shell.css'
 
@@ -24,7 +25,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="pt-BR" className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} /></head>
       <body>
-        {needsAccount ? <Welcome /> : <AppShell data={loadShellData(db)}>{children}</AppShell>}
+        {/* o servidor roda no computador da pessoa: o platform dele é o do usuário (Mac ou Windows) */}
+        <PlatformProvider os={process.platform === 'win32' ? 'windows' : 'mac'}>
+          {needsAccount ? <Welcome /> : <AppShell data={loadShellData(db)}>{children}</AppShell>}
+        </PlatformProvider>
       </body>
     </html>
   )

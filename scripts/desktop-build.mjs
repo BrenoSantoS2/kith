@@ -1,6 +1,7 @@
-// Gera o app de Mac: build standalone do Next, prepara a pasta do servidor e empacota com o electron-builder.
-// Uso: pnpm desktop:build            (gera dist-desktop/Kith-<versão>-arm64.dmg, assinado se houver Developer ID no Keychain)
-//      pnpm desktop:build --dir      (só o .app, mais rápido pra testar)
+// Gera o app: build standalone do Next, prepara a pasta do servidor e empacota com o electron-builder.
+// Mac:     pnpm desktop:build        (dist-desktop/Kith-arm64.dmg + .zip, assinado e notarizado com as credenciais do .env.local)
+// Windows: pnpm desktop:build        (dist-desktop/squirrel-windows: instalador, .nupkg e RELEASES; roda no GitHub Actions)
+//          pnpm desktop:build --dir  (só o app, mais rápido pra testar)
 import { execSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -22,9 +23,10 @@ for (const f of ['app', 'components', 'db', 'importers', 'lib', 'scripts', 'desk
   fs.rmSync(path.join(server, f), { recursive: true, force: true })
 }
 
-// binários nativos de outras plataformas: não servem no Mac e quebram a assinatura
+// binários nativos de outras plataformas: não servem aqui (e no Mac quebram a assinatura)
+const target = `${process.platform}-${process.arch}`
 for (const file of walk(server)) {
-  if (/[\\/]prebuilds[\\/]/.test(file) && file.endsWith('.node') && !path.basename(file).startsWith('darwin-arm64')) fs.rmSync(file)
+  if (/[\\/]prebuilds[\\/]/.test(file) && file.endsWith('.node') && !path.basename(file).startsWith(target)) fs.rmSync(file)
 }
 
 // trava de segurança: o app nunca pode levar os dados nem os segredos de quem builda
@@ -32,6 +34,12 @@ const leaks = walk(server).filter((f) => /(^|[\\/])\.env/.test(path.relative(ser
 if (leaks.length) {
   console.error('\nArquivos que não podem ir pro app:\n' + leaks.map((f) => '  ' + path.relative(root, f)).join('\n'))
   process.exit(1)
+}
+
+// Windows: sem assinatura por enquanto (o site avisa do "O Windows protegeu o computador")
+if (process.platform === 'win32') {
+  run(`pnpm exec electron-builder --win ${process.argv.slice(2).join(' ')}`)
+  process.exit(0)
 }
 
 // Notarização: lê só as credenciais da Apple do .env.local (nunca entram no app; vão só pro electron-builder).

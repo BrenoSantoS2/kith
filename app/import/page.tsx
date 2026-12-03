@@ -31,7 +31,10 @@ export default function ImportPage() {
         <div className="max-w-2xl rounded-lg border border-border-strong bg-stone-50 px-5 py-4 shadow-panel">
           <div className="font-semibold text-ink">Comece por aqui</div>
           <p className="mt-1">
-            Clique no <b>WhatsApp</b>: ele funciona na hora e é o que mais mostra quem você conhece de verdade.
+            {process.platform === 'win32'
+              // no Windows o WhatsApp entra pelas conversas exportadas no celular (o banco do WhatsApp lá é criptografado)
+              ? <>Comece pelo <b>WhatsApp</b>: no celular, exporte as conversas com quem você mais fala e solte aqui. É o que mais mostra quem você conhece de verdade.</>
+              : <>Clique no <b>WhatsApp</b>: ele funciona na hora e é o que mais mostra quem você conhece de verdade.</>}
             O LinkedIn, o Instagram e o Google mandam seus dados por email e demoram de algumas horas a alguns dias, então já peça hoje (cada um tem o passo a passo).
           </p>
         </div>

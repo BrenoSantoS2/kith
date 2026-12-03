@@ -16,6 +16,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const license = kithLicense(db)
   const check = license ? await fetchPlan(license) : null
   const { ativado } = await searchParams
+  const device = process.platform === 'win32' ? 'computador' : 'Mac' // o servidor roda no computador da pessoa
   return (
     <div className="ks">
       <h1 className="text-title font-semibold text-ink">Configurações</h1>
@@ -29,11 +30,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <div className="ks-sec__head"><h2>Chave da Anthropic</h2><span className="ks-tag">opcional</span></div>
         <p className="ks-sec__lead">
           Pra quem já usa a API da Anthropic. Com uma chave aqui, o chat usa ela no lugar da IA do Kith, sem a cota do plano, e você paga o uso direto
-          pra Anthropic. Crie uma em <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">console.anthropic.com</a>. A chave fica só no seu Mac.
+          pra Anthropic. Crie uma em <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">console.anthropic.com</a>. A chave fica só no seu {device}.
         </p>
         <KeyForm current={maskKey(anthropicKey(db))} fromEnv={fromEnv} />
         <details className="ks-privacy">
-          <summary><ShieldCheck size={16} aria-hidden />O que sai do seu Mac<ChevronDown size={16} className="ml-auto" aria-hidden /></summary>
+          <summary><ShieldCheck size={16} aria-hidden />O que sai do seu {device}<ChevronDown size={16} className="ml-auto" aria-hidden /></summary>
           <p>
             Sua pergunta e o que as ferramentas acharam na rede (nome, cargo, empresa, proximidade, contagens e datas de conversa, nomes de grupos em comum),
             os trechos de mensagens do WhatsApp e do Instagram que o chat buscou pra responder (o texto fica guardado só no seu banco local) e os arquivos que

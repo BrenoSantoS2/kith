@@ -96,6 +96,9 @@ importers:
       electron-builder:
         specifier: 26.18.0
         version: 26.18.0(electron-builder-squirrel-windows@26.18.0)
+      electron-builder-squirrel-windows:
+        specifier: 26.18.0
+        version: 26.18.0(dmg-builder@26.18.0)
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5

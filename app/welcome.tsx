@@ -8,9 +8,11 @@ import { GoogleIcon } from '@/components/google-icon'
 import { KITH_API } from '@/lib/settings'
 import { KithMarkGlare } from './kith-mark-glare'
 import { StatusButton, type Status } from './status-button'
+import { useDevice } from './shell/platform'
 import './welcome.css'
 
 export default function Welcome() {
+  const device = useDevice()
   const [waiting, setWaiting] = useState(false)
   const [code, setCode] = useState('')
   const [status, setStatus] = useState<Status>('idle')
@@ -79,7 +81,7 @@ export default function Welcome() {
 
         <p className="kw__privacy">
           <Lock size={13} aria-hidden />
-          Suas conversas e a sua rede ficam só no seu Mac. A conta guarda só o seu nome e email.
+          Suas conversas e a sua rede ficam só no seu {device}. A conta guarda só o seu nome e email.
           <a href={`${KITH_API}/privacidade`} target="_blank" rel="noreferrer">privacidade<ArrowUpRight size={12} /></a>
         </p>
       </div>

@@ -35,3 +35,13 @@ mac:
 dmg:
   title: Kith
   artifactName: Kith-${arch}.${ext}  # nome fixo: o site baixa de releases/latest/download/Kith-arm64.dmg
+# Windows: build numa máquina Windows do GitHub Actions (.github/workflows/windows.yml). Instalador Squirrel, que o
+# update.electronjs.org atualiza sozinho (precisa do RELEASES, do .nupkg e de "-win32" no nome do instalador).
+# Sem assinatura por enquanto: o Windows mostra "O Windows protegeu o computador" na instalação (o site avisa).
+win:
+  target:
+    - target: squirrel
+      arch: [x64]
+  icon: desktop/build/icon.png
+squirrelWindows:
+  artifactName: Kith-win32-${arch}-Setup.${ext}  # nome fixo: o site baixa de releases/latest/download/Kith-win32-x64-Setup.exe

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import type { Plan } from '@/lib/plan'
 import { StatusButton, type Status } from '../status-button'
+import { useDevice } from '../shell/platform'
 
 // Conta do Kith: mostra o plano (grátis, Pro ou Max) e o consumo do mês, ou o login quando o Mac está sem conta.
 // A licença chega sozinha pelo link kith://activate: depois de entrar com Google (primeira vez no app ou /entrar do
@@ -26,10 +27,11 @@ function Meter({ Icon, label, used, quota }: { Icon: LucideIcon; label: string; 
 export default function PlanForm({ hasLicense, plan, error, justActivated }: {
   hasLicense: boolean; plan: Plan | null; error: string | null; justActivated: boolean
 }) {
+  const device = useDevice()
   const [value, setValue] = useState('')
   const [status, setStatus] = useState<Status>('idle')
   const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(justActivated ? { ok: true, text: 'Conta ligada neste Mac. A IA do Kith já está no chat.' } : null)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(justActivated ? { ok: true, text: `Conta ligada neste ${device}. A IA do Kith já está no chat.` } : null)
   const router = useRouter()
 
   async function save(license: string | null) {
@@ -40,7 +42,7 @@ export default function PlanForm({ hasLicense, plan, error, justActivated }: {
     setBusy(false)
     if (!res.ok) { setStatus('idle'); setMsg({ ok: false, text: body.error ?? 'não deu pra ativar' }); return }
     setValue('')
-    if (license) { setStatus('success'); setTimeout(() => setStatus('idle'), 1400); setMsg({ ok: true, text: body.warning ? `Conta ligada. (${body.warning})` : 'Conta ligada neste Mac.' }) }
+    if (license) { setStatus('success'); setTimeout(() => setStatus('idle'), 1400); setMsg({ ok: true, text: body.warning ? `Conta ligada. (${body.warning})` : `Conta ligada neste ${device}.` }) }
     // sem conta (e sem chave), o app volta pra tela de entrar
     else { window.location.href = '/'; return }
     router.refresh()
@@ -110,9 +112,9 @@ export default function PlanForm({ hasLicense, plan, error, justActivated }: {
         )}
 
         <p className="ks-account">
-          {plan?.email ? <>Conectado como <b>{plan.email}</b></> : 'Conta do Kith ligada neste Mac'}
+          {plan?.email ? <>Conectado como <b>{plan.email}</b></> : `Conta do Kith ligada neste ${device}`}
           <span aria-hidden>·</span>
-          <button type="button" className="ks-link" disabled={busy} onClick={() => save(null)}>sair da conta neste mac</button>
+          <button type="button" className="ks-link" disabled={busy} onClick={() => save(null)}>sair da conta neste {device === 'Mac' ? 'mac' : 'computador'}</button>
         </p>
       </>
     )
@@ -122,7 +124,7 @@ export default function PlanForm({ hasLicense, plan, error, justActivated }: {
     <>
       {note}
       <div className="ks-plan">
-        <b className="ks-plan__name ks-plan__name--sm">Sem conta do Kith neste Mac</b>
+        <b className="ks-plan__name ks-plan__name--sm">Sem conta do Kith neste {device}</b>
         <p className="ks-plan__text">Entre com o Google pra usar a IA do Kith. A conta grátis já vem com 20 perguntas rápidas e 1 investigação a fundo por mês.</p>
         {/* abre no navegador: o login do Google não funciona dentro do app, e o site devolve o Kith já ativado */}
         <a className="btn btn-primary ks-google" href={`${KITH_API}/api/auth/google`} target="_blank" rel="noreferrer"><GoogleIcon />entrar com google</a>

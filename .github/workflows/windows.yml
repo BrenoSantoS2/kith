@@ -1,0 +1,76 @@
+# Kith pra Windows, numa máquina Windows do GitHub (o Mac não monta o instalador Squirrel).
+# Roda quando uma versão é publicada (o .dmg do Mac sai primeiro, do Mac do Henrique) e anexa no mesmo release o
+# instalador, o .nupkg e o RELEASES: o site baixa de lá e o update.electronjs.org atualiza quem já instalou.
+# Dá pra rodar na mão (Actions › Windows › Run workflow) só pra testar o build, sem anexar nada.
+name: Windows
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release pra anexar o instalador (vazio = só testa o build)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.30.3
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Dependências
+        run: pnpm install --frozen-lockfile
+
+      - name: Testes
+        run: pnpm test
+
+      - name: Build do app
+        run: pnpm desktop:build
+
+      # o app de verdade, sem janela: o servidor de dentro dele sobe numa pasta de dados vazia, mostra a tela de
+      # entrar e importa um arquivo de contatos de exemplo
+      - name: O servidor sobe dentro do app
+        shell: bash
+        run: |
+          data="$(cygpath -m "$RUNNER_TEMP")/kith-data"
+          mkdir -p "$data"
+          cd dist-desktop/win-unpacked/resources/server
+          ELECTRON_RUN_AS_NODE=1 NODE_ENV=production PORT=47999 HOSTNAME=127.0.0.1 KITH_DATA_DIR="$data" NEXT_TELEMETRY_DISABLED=1 \
+            ../../Kith.exe server.js > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 90); do curl -sf http://127.0.0.1:47999/api/settings > /dev/null && break; sleep 1; done
+          curl -sf http://127.0.0.1:47999/api/settings || { cat "$RUNNER_TEMP/server.log"; exit 1; }
+          curl -s http://127.0.0.1:47999/ | grep -q "Boas-vindas ao Kith" || { echo "a tela de entrar não apareceu"; cat "$RUNNER_TEMP/server.log"; exit 1; }
+          vcf="$(cygpath -m "$GITHUB_WORKSPACE")/fixtures/vcard/contacts.vcf"
+          result=$(curl -s -X POST -H 'content-type: application/json' -d "{\"source\":\"vcard\",\"paths\":[\"$vcf\"]}" http://127.0.0.1:47999/api/import)
+          echo "$result"
+          echo "$result" | grep -q '"status":"ok"' || { cat "$RUNNER_TEMP/server.log"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kith-windows
+          path: dist-desktop/squirrel-windows/*
+
+      - name: Anexa no release
+        if: github.event_name == 'release' || inputs.tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          cd dist-desktop/squirrel-windows
+          gh release upload "$TAG" Kith-win32-x64-Setup.exe ./*-full.nupkg RELEASES --clobber --repo "$GITHUB_REPOSITORY"

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowsClockwise, CaretDown, FileArrowDown, GearSix, WarningCircle } from '@phosphor-icons/react'
 import { GlidePillTabs } from '@/components/microkit/glide-pill-tabs'
 import './import.css'
+import { useOs, type Os } from '../shell/platform'
 
 export type Last = { at: string; status: string; stats: Record<string, number>; errors: { msg: string }[]; path: string } | null
 export type Source = { key: string; logo: string; label: string; hint: string; placeholder: string; brand: string }
@@ -68,6 +69,25 @@ const GUIDES: Record<string, Method[]> = {
       <>Selecione todos (⌘A) e vá em <b>Arquivo › Exportar › Exportar vCard</b>. Pra levar as fotos, ligue <b>Exportar fotos</b> nos Ajustes do Contatos, em vCard.</>,
     ] },
   ],
+}
+
+/** No Windows: o WhatsApp só pelas conversas exportadas (o banco do WhatsApp lá é criptografado) e os contatos do
+ *  iPhone pelo iCloud.com (o app Contatos é do Mac). O resto é igual. */
+function guidesFor(key: string, os: Os): Method[] {
+  if (os !== 'windows') return GUIDES[key] ?? []
+  if (key === 'whatsapp') return [
+    { id: 'export', label: 'Exportar conversa · uma por vez', finish: 'drop', drop: 'Solte aqui o .zip da conversa (dá pra soltar vários)', accept: '.zip,.txt', steps: [
+      <>No celular, abra a conversa, toque no nome e em <b>Exportar conversa</b> › <b>Sem mídia</b>.</>,
+      <>Mande o .zip pro computador (por email, por exemplo). Comece pelas pessoas com quem você mais fala.</>,
+    ] },
+  ]
+  if (key === 'vcard') return [
+    { id: 'vcf', label: 'Contatos do iCloud', finish: 'drop', drop: 'Solte aqui o arquivo .vcf', accept: '.vcf', steps: [
+      <>Entre em {ext('https://www.icloud.com/contacts', 'icloud.com/contacts')} com o seu Apple ID (é onde ficam os contatos do iPhone).</>,
+      <>Selecione todos (Ctrl+A) e, no menu da engrenagem, clique em <b>Exportar vCard</b>.</>,
+    ] },
+  ]
+  return GUIDES[key] ?? []
 }
 
 // App de Mac: a ponte do preload (desktop/preload.cjs) dá o caminho real do arquivo solto, pra ler no lugar.
@@ -137,7 +157,8 @@ export default function ImportCard({ source, count, last }: { source: Source; co
   const [busy, setBusy] = useState(false)
   const [details, setDetails] = useState(false)
   const [config, setConfig] = useState(false)
-  const methods = GUIDES[source.key] ?? []
+  const os = useOs()
+  const methods = guidesFor(source.key, os)
   const [methodId, setMethodId] = useState(methods[0]?.id)
   const method = methods.find((m) => m.id === methodId) ?? methods[0]
   const wrap = useRef<HTMLDivElement>(null)

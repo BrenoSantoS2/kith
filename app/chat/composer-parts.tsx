@@ -6,6 +6,7 @@ import { FileText, Sheet, X } from 'lucide-react'
 import { MorphIcon } from 'morphicons/react'
 import { useState } from 'react'
 import type { UiFile } from '@/lib/chat/attachments'
+import { useDevice } from '../shell/platform'
 import { sizeLabel, type Pending } from './attach'
 
 /** Parar: quadrado cheio desenhado com traço (três quadrados encaixados), pra a seta virar ele no morph. */
@@ -13,9 +14,10 @@ const STOP = 'M8 8h8v8H8zM10 10h4v4h-4zM11 11h2v2h-2z'
 
 /** Rápido ↔ a fundo. Um botão só: o ícone vira o outro e o rótulo troca; a fundo acende o céu de anoitecer. */
 export function ModeToggle({ deep, disabled, onToggle }: { deep: boolean; disabled?: boolean; onToggle: () => void }) {
+  const device = useDevice()
   return (
     <button type="button" className="kc-mode" aria-pressed={deep} disabled={disabled} onClick={onToggle}
-      title={deep ? 'A fundo: pesquisa na web e rotas de segundo grau. Clique pra voltar ao rápido.' : 'Rápido: responde com o que está no seu Mac. Clique pra investigar a fundo.'}>
+      title={deep ? 'A fundo: pesquisa na web e rotas de segundo grau. Clique pra voltar ao rápido.' : `Rápido: responde com o que está no seu ${device}. Clique pra investigar a fundo.`}>
       <span className="kc-mode__sky" aria-hidden />
       <MorphIcon icon={deep ? Telescope : Zap} size={15} strokeWidth={2} spring="snappy" className="kc-mode__icon" />
       <span className="kc-mode__label">
