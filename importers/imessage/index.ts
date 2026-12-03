@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import os from 'node:os'
 import path from 'node:path'
-import { checkMacFile, handleOf, macTime, optional, requireColumns, schemaOf, withDbCopy } from '../shared/mac'
+import { checkMacFile, coded, handleOf, macTime, optional, requireColumns, schemaOf, withDbCopy } from '../shared/mac'
 import type { ImportOptions, Store } from '../shared/store'
 
 // iMessage e SMS: as conversas do iPhone que o Mac guarda no app Mensagens (~/Library/Messages/chat.db).
@@ -52,6 +52,8 @@ function readChatDb(store: Store, src: Database.Database) {
     chats.set(c.ROWID, { threadId, group, partner: group ? null : members[0] })
     store.inc(group ? 'groups' : 'chats_1to1')
   }
+  // Mensagens sem nenhuma conversa: o iMessage não está ligado neste Mac (é o caso mais comum)
+  if (!chats.size) throw coded('source_empty', 'O app Mensagens deste Mac está vazio. Pra trazer as conversas do iPhone, entre com o seu Apple ID em Mensagens › Ajustes › iMessage, ligue "Ativar Mensagens no iCloud" e espere sincronizar.')
 
   const msgs = src.prepare(`
     SELECT message.ROWID, message.guid, ${optional(t, 'message', 'text')}, ${optional(t, 'message', 'attributedBody')}, message.handle_id, message.date, message.is_from_me,

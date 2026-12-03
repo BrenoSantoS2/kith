@@ -70,6 +70,16 @@ describe('imessage', () => {
     expect(db.prepare(`SELECT count(*) FROM interaction WHERE source = 'imessage'`).pluck().get()).toBe(6)
   })
 
+  it('Mensagens vazio: explica como ligar o iMessage', () => {
+    const file = path.join(dir, 'vazio.db')
+    buildChatDb(file)
+    const d = new (require('better-sqlite3'))(file)
+    d.exec('DELETE FROM chat_handle_join; DELETE FROM chat')
+    d.close()
+    const r = runImport(db, 'imessage', file)
+    expect(r).toMatchObject({ status: 'failed', code: 'source_empty' })
+  })
+
   it('sem o arquivo: explica o que falta', () => {
     const r = runImport(db, 'imessage', path.join(dir, 'nao-existe', 'chat.db'))
     expect(r.status).toBe('failed')
