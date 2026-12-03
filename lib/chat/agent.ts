@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import type { DB } from '../../db'
 import { anthropicKey, KITH_API, kithLicense } from '../settings'
+import { ANSWER_STYLE } from './answer-style'
 import { attachedText, attachSize, historyAttachSize, MAX_CHAT_ATTACH, toBlocks, uiFiles, type Attachment, type UiFile } from './attachments'
 import { CONTEXT_TAG, prefetch, quickSystemPrompt } from './quick'
 import { selfContext } from './self'
@@ -78,7 +79,9 @@ Regras:
 - Família: não chute parentesco (tio, primo). Diga "da sua família" ou pergunte uma vez e grave. Família com carreira sênior é rota válida, mas trate como família, não como contato de mercado.
 - Sempre que citar alguém da rede, use link markdown pro perfil: [Nome](/contacts/ID). Empresa da rede: [Empresa](/companies/CHAVE) quando a ferramenta der o link.
 - Responda em português do Brasil, direto, no tom de quem conhece o usuário. Listas curtas, sem cabeçalhos longos, sem enrolação.
-- Na web, pesquise só nome, empresa e cargo; nunca mande telefone ou email pra busca.`
+- Na web, pesquise só nome, empresa e cargo; nunca mande telefone ou email pra busca.
+
+${ANSWER_STYLE}`
 }
 
 const detailOf = (name: string, input: unknown): string | null => {

@@ -5,6 +5,7 @@ import { getSetting } from '../settings'
 import { listMemory } from './memory'
 import { selfName } from './self'
 import { companyPeople, getPerson, pathTo, resolvePerson } from './tools'
+import { ANSWER_STYLE } from './answer-style'
 
 // Modo rápido do chat. Antes de chamar a IA, o próprio Mac acha quem (ou que empresa) a pergunta cita e já busca
 // perfil, caminho e quem o usuário conhece lá. A IA recebe a pergunta com esse contexto pronto, um prompt curto
@@ -137,5 +138,7 @@ Este é o modo rápido: responda com o que a rede dele já mostra.
 - Ao citar alguém da rede, use link markdown pro perfil: [Nome](/contacts/ID). Empresa da rede: [Empresa](/companies/CHAVE) quando a ferramenta der o link.
 - Quando aprender algo durável sobre ele ou sobre alguém, grave com remember, sem anunciar.
 - próximo = vocês trocam mensagem; conhecido = agenda, grupo pequeno, LinkedIn ou Instagram mútuo; periferia = contato fraco.
-- Português do Brasil, direto e curto. Listas curtas, sem cabeçalhos longos.`
+- Português do Brasil, direto e curto. Listas curtas, sem cabeçalhos longos.
+
+${ANSWER_STYLE}`
 }

@@ -5,6 +5,7 @@ import { normalizeCompany } from '../../db/mapping'
 import { introducersFor, loadCompany } from '../companies'
 import { loadPerson } from '../person'
 import { listContacts, type TierFilter } from '../queries'
+import { relationshipDynamics } from './dynamics'
 import { addMemory, notesByPerson, removeMemory } from './memory'
 import { readConversation, searchMessages } from './messages'
 import { businessCircle } from './self'
@@ -103,6 +104,17 @@ export function getPerson(db: DB, input: { id: number }) {
     has_whatsapp: p.channels.some((c) => c.kind === 'whatsapp'),
     email_domains: [...new Set(p.emails.map((e) => e.split('@')[1]).filter(Boolean))],
   }
+}
+
+/** Dinâmica da relação (conversa privada), com comparação com as outras relações do usuário. */
+export function relationship(db: DB, input: { id: number }) {
+  const id = primaryOf(db, input.id)
+  if (isSelf(db, id)) return { error: 'essa pessoa é você' }
+  const [person] = briefs(db, [id])
+  if (!person) return { error: `pessoa ${input.id} não existe` }
+  const d = relationshipDynamics(db, id)
+  if (!d) return { person, error: 'vocês não têm conversa privada importada (WhatsApp, Instagram ou LinkedIn): só dá pra ver grupos e canais em get_person' }
+  return { person, ...d }
 }
 
 export function pathTo(db: DB, input: { id: number }) {
@@ -299,6 +311,11 @@ inactive_days: só quem não fala com o usuário há mais de N dias (ex.: 180 pr
     input_schema: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'], additionalProperties: false },
   },
   {
+    name: 'relationship_dynamics',
+    description: `Dinâmica da relação com uma pessoa, calculada da conversa privada: quem puxa assunto (conversas separadas por 6 h de silêncio), tempo de resposta de cada um, horários (pico, noite, fim de semana), como cada um escreve (tamanho, perguntas, risadas), tendência recente (30 dias contra os 90 antes), mês a mês e viradas (maior subida e queda), e tudo comparado com as outras relações do usuário na mesma janela (compared_to_others). Use em qualquer pergunta sobre uma relação: "como está minha relação com X", "análise da conversa com Y", "esfriou?", "quem gosta mais de quem". Depois leia trechos dos momentos de virada com read_conversation (before = a data) pra explicar o porquê.`,
+    input_schema: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'], additionalProperties: false },
+  },
+  {
     name: 'path_to',
     description: 'Como chegar numa pessoa da rede pelo id: se é contato direto, quem pode apresentar (próximos seus na mesma empresa ou em grupos em comum com ela) e colegas dela que você conhece.',
     input_schema: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'], additionalProperties: false },
@@ -385,6 +402,7 @@ Use pra: quem já falou de um alvo/empresa (é assim que se descobre que um amig
 export const TOOL_LABEL: Record<string, string> = {
   search_people: 'Buscando na rede',
   get_person: 'Lendo o perfil',
+  relationship_dynamics: 'Analisando a relação',
   path_to: 'Procurando caminho',
   company_people: 'Vendo quem você conhece na empresa',
   resolve_person: 'Reconhecendo a pessoa',
@@ -404,6 +422,7 @@ export function runTool(db: DB, name: string, input: unknown): unknown {
     case 'search_people': return searchPeople(db, i as Parameters<typeof searchPeople>[1])
     case 'get_person': if (!Number.isInteger(id)) throw new Error('id inválido'); return getPerson(db, { id })
     case 'path_to': if (!Number.isInteger(id)) throw new Error('id inválido'); return pathTo(db, { id })
+    case 'relationship_dynamics': if (!Number.isInteger(id)) throw new Error('id inválido'); return relationship(db, { id })
     case 'company_people': if (typeof i.company !== 'string') throw new Error('company obrigatório'); return companyPeople(db, { company: i.company })
     case 'resolve_person': if (typeof i.text !== 'string') throw new Error('text obrigatório'); return resolvePerson(db, { text: i.text })
     case 'bridges': return bridges(db, { companies: Array.isArray(i.companies) ? i.companies.filter((x): x is string => typeof x === 'string') : [], domains: Array.isArray(i.domains) ? i.domains.filter((x): x is string => typeof x === 'string') : [] })

@@ -17,6 +17,7 @@ import { StatusButton, type Status } from '../status-button'
 import { ACCEPT, useAttachments } from './attach'
 import { Bubble } from './bubble'
 import { AttachButton, DeepHint, DeeperButton, DropOverlay, FileChip, ModeToggle, SendButton, SentFiles, type DeepLeft } from './composer-parts'
+import { splitUi, UiBlock } from './gen-ui'
 import './chat.css'
 
 export type ChatListItem = { id: number; title: string; updatedAt: string }
@@ -447,7 +448,10 @@ function AssistantTurn({ parts, live }: { parts: UiPart[]; live: boolean }) {
     <>
       {groups.map((g, i) => g.kind === 'steps'
         ? <Steps key={i} steps={g.steps} live={live && i === groups.length - 1} />
-        : <Bubble key={i} mine={false}><div className="kc-text"><Markdown text={g.text} /></div></Bubble>)}
+        // blocos ```kith viram cartões fora da bolha (gen-ui.tsx); o resto do texto segue em bolhas
+        : splitUi(g.text).map((s, j) => s.kind === 'md'
+          ? (s.text.trim() ? <Bubble key={`${i}-${j}`} mine={false}><div className="kc-text"><Markdown text={s.text} /></div></Bubble> : null)
+          : <div key={`${i}-${j}`} className="kc-ui-row"><UiBlock spec={s.spec} done={s.done} /></div>))}
     </>
   )
 }
