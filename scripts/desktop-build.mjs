@@ -38,6 +38,9 @@ if (leaks.length) {
 
 // Windows: sem assinatura por enquanto (o site avisa do "O Windows protegeu o computador")
 if (process.platform === 'win32') {
+  // o Squirrel não aceita caminho com mais de 260 caracteres: mostra os mais longos (relativos ao servidor) pra conferir
+  const longest = walk(server).map((f) => path.relative(server, f)).sort((a, b) => b.length - a.length).slice(0, 3)
+  console.log('\nCaminhos mais longos do servidor:\n' + longest.map((f) => `  ${f.length}  ${f}`).join('\n'))
   run(`pnpm exec electron-builder --win ${process.argv.slice(2).join(' ')}`)
   process.exit(0)
 }

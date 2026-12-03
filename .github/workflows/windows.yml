@@ -33,8 +33,10 @@ jobs:
           node-version: 24
           cache: pnpm
 
+      # node_modules "achatado" (como o npm): o instalador Squirrel não aceita caminho com mais de 260 caracteres, e a
+      # pasta .pnpm (node_modules/.pnpm/<pacote@versão>/node_modules/...) passa disso dentro do app
       - name: Dependências
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --config.node-linker=hoisted
 
       - name: Testes
         run: pnpm test
