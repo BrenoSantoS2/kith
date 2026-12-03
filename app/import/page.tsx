@@ -41,16 +41,8 @@ export default function ImportPage() {
   // quantas pessoas aparecem em mais de uma fonte: é o cruzamento que confirma quem é quem
   const cross = db.prepare(`SELECT count(*) FROM contact_stats WHERE (person_id IS NULL OR person_id = contact_id) AND is_self = 0 AND json_array_length(sources) >= 2`).pluck().get() as number
   return (
-    <div className="space-y-6">
-      <header className="ki-top">
-        <div className="label mb-2">kith / importar</div>
-        <h1 className="text-title">Importar</h1>
-        <p className="ki-top__lead">
-          Cada fonte mostra um pedaço de quem você conhece. O Kith cruza todas: a mesma pessoa no WhatsApp, no LinkedIn e na
-          agenda vira uma só, e quanto mais fontes, mais certo fica quem é próximo de verdade e quem pode te apresentar.
-        </p>
-        <p className="ki-top__fine">Tudo fica no seu computador. Os arquivos originais nunca mudam, e reimportar é seguro: nada duplica.</p>
-      </header>
+    // a caixa de primeira vez vai dentro do hub, logo abaixo do cabeçalho
+    <ImportHub items={items} cross={cross}>
       {fresh && (
         <div className="max-w-2xl rounded-lg border border-border-strong bg-stone-50 px-5 py-4 shadow-panel">
           <div className="font-semibold text-ink">Comece por aqui</div>
@@ -63,7 +55,6 @@ export default function ImportPage() {
           </p>
         </div>
       )}
-      <ImportHub items={items} cross={cross} />
-    </div>
+    </ImportHub>
   )
 }

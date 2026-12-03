@@ -30,8 +30,8 @@ const GROUPS: Group[] = [
 const W = 1000
 const COLUMN = { left: 120, right: 880 } // as fontes
 const HUB = { left: 330, right: 670 } // os nós dos grupos
-const ROW = 128 // pixels entre duas fontes do mesmo grupo (o rótulo de uma não encosta na de baixo)
-const GAP = 36 // pixels a mais entre um grupo e o seguinte
+const ROW = 106 // pixels entre duas fontes do mesmo grupo (o rótulo de uma não encosta na de baixo)
+const GAP = 28 // pixels a mais entre um grupo e o seguinte
 // o ícone do Kith (72 unidades de largura, centrado em center): os fios entram no meio do lado esquerdo e do direito
 const HALF = 36
 
@@ -205,44 +205,49 @@ const NEXT: [string, string][] = [
   ['messenger', 'As conversas do Facebook.'],
 ]
 
-/** Topo do hub: quantas fontes estão ligadas, quanta gente o cruzamento já confirmou e a próxima fonte a ligar. */
-function Overview({ items, cross, onOpen }: { items: HubItem[]; cross: number; onOpen: (key: string) => void }) {
+/**
+ * Topo da tela, numa faixa só: o título e uma linha do porquê à esquerda; à direita, quantas fontes estão ligadas,
+ * quanta gente o cruzamento já confirmou e a próxima fonte a ligar (abre o card dela).
+ */
+function Header({ items, cross, onOpen }: { items: HubItem[]; cross: number; onOpen: (key: string) => void }) {
   const on = (i: HubItem) => lit(stateOf(i.last))
   const ordered = GROUPS.flatMap((g) => g.heads).map((k) => items.find((i) => i.source.key === k)).filter((i): i is HubItem => !!i)
   const connected = ordered.filter(on).length
   const next = NEXT.map(([k, why]) => ({ item: items.find((i) => i.source.key === k), why })).find((n) => n.item && !on(n.item))
   return (
-    <div className="ki-overview">
-      <div className="ki-stat">
-        <div className="ki-stat__num">{connected}<small> de {ordered.length}</small></div>
-        <div className="ki-stat__label">fontes ligadas</div>
-        {/* um pedaço por fonte, aceso na cor dela quando está ligada */}
-        <div className="ki-meter" aria-hidden>
-          {ordered.map((i) => <span key={i.source.key} data-on={on(i) || undefined} style={{ ['--brand' as string]: i.source.brand }} title={i.source.label} />)}
-        </div>
+    <header className="ki-head">
+      <div className="ki-head__title">
+        <div className="label mb-1.5">kith / importar</div>
+        <h1 className="text-title">Importar</h1>
+        <p className="ki-head__lead">Cada fonte cruza com as outras: a mesma pessoa em vários lugares vira uma só, e o Kith fica mais certo. Tudo fica no seu computador.</p>
       </div>
-      <div className="ki-stat">
-        <div className="ki-stat__num">{cross.toLocaleString('pt-BR')}</div>
-        <div className="ki-stat__label">pessoas confirmadas em mais de uma fonte</div>
-        <p className="ki-stat__hint">Cada fonte nova cruza com as outras e deixa a rede mais certa.</p>
-      </div>
-      {next?.item ? (
-        <button type="button" className="ki-next" onClick={() => onOpen(next.item!.source.key)} style={{ ['--brand' as string]: next.item.source.brand }}>
-          <span className="ki-next__eyebrow">próxima fonte</span>
-          <span className="ki-next__row">
-            <span className="ki-logo"><img src={`/logos/${next.item.source.logo}`} alt="" /></span>
-            <span className="ki-next__text"><b>{next.item.source.label}</b><span>{next.why}</span></span>
-            <ArrowRight size={16} className="ki-next__arrow" />
+      <div className="ki-head__stats">
+        <div className="ki-pill" title="Fontes conectadas">
+          <b>{connected}<small>/{ordered.length}</small></b>
+          <span>fontes</span>
+          <span className="ki-meter" aria-hidden>
+            {ordered.map((i) => <i key={i.source.key} data-on={on(i) || undefined} style={{ ['--brand' as string]: i.source.brand }} />)}
           </span>
-        </button>
-      ) : (
-        <div className="ki-stat"><div className="ki-stat__num">tudo ligado</div><p className="ki-stat__hint">Todas as fontes estão conectadas. Reimporte de vez em quando pra trazer o que é novo.</p></div>
-      )}
-    </div>
+        </div>
+        <div className="ki-pill" title="Pessoas que aparecem em mais de uma fonte: o cruzamento confirma quem é quem">
+          <b>{cross.toLocaleString('pt-BR')}</b>
+          <span>pessoas cruzadas</span>
+        </div>
+        {next?.item && (
+          <button type="button" className="ki-pill ki-pill--next" onClick={() => onOpen(next.item!.source.key)} title={next.why}
+            style={{ ['--brand' as string]: next.item.source.brand }}>
+            <span>próxima</span>
+            <img src={`/logos/${next.item.source.logo}`} alt="" />
+            <b>{next.item.source.label}</b>
+            <ArrowRight size={14} />
+          </button>
+        )}
+      </div>
+    </header>
   )
 }
 
-export default function ImportHub({ items, cross }: { items: HubItem[]; cross: number }) {
+export default function ImportHub({ items, cross, children }: { items: HubItem[]; cross: number; children?: React.ReactNode }) {
   const by = Object.fromEntries(items.map((i) => [i.source.key, i])) as Record<string, HubItem>
   const [selected, setSelected] = useState<string | null>(null)
   // arquivo solto fora de um card: não deixa o navegador (ou o app) "abrir" o arquivo no lugar da página
@@ -269,7 +274,8 @@ export default function ImportHub({ items, cross }: { items: HubItem[]; cross: n
 
   return (
     <div className="kh">
-      <Overview items={items} cross={cross} onOpen={setSelected} />
+      <Header items={items} cross={cross} onOpen={setSelected} />
+      {children}
       <div className="kh-stage" style={{ height: H }}>
         <svg className="kh-wires" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden>
           {groups.map((g) => {
