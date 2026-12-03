@@ -78,6 +78,8 @@ function ago(iso: string | null) {
   const d = Math.floor((Date.now() - Date.parse(iso)) / 86_400_000)
   return d <= 0 ? 'hoje' : d === 1 ? 'ontem' : d < 60 ? `há ${d} dias` : d < 730 ? `há ${Math.round(d / 30)} meses` : `há ${Math.round(d / 365)} anos`
 }
+/** Ritmo dos últimos 30 dias: por dia quando passa de 1, senão por semana (a maioria das relações). */
+const pace = (perDay: number) => perDay >= 1 ? `${int(Math.round(perDay))} por dia` : perDay * 7 >= 0.5 ? `${int(Math.round(perDay * 7))} por semana` : 'sem mensagens em 30 dias'
 const minutes = (m: number | null) => (m == null ? '—' : m < 1 ? 'menos de 1 min' : m < 90 ? `${Math.round(m)} min` : `${Math.round(m / 60)} h`)
 
 // a página pode já ter a foto em cache antes do onLoad existir: confere no ref também
@@ -195,7 +197,7 @@ function RelacaoCard({ spec }: { spec: UiSpec }) {
           sub={cmp?.you_start_share_median != null ? `nas suas outras conversas, você puxa ${cmp.you_start_share_median}%` : `${int(ini.conversations)} conversas`} />
         <Tile label="Primeira resposta" value={`você ${minutes(d.replies.your_first_reply_median_min)} · ${name} ${minutes(d.replies.their_first_reply_median_min)}`}
           sub={d.compared_to_others?.your_first_reply_median_min != null ? `quando o outro puxa assunto · com o resto da rede você leva ${minutes(d.compared_to_others.your_first_reply_median_min)}` : 'quando o outro puxa assunto (mediana)'} />
-        <Tile label="Ritmo agora" value={`${int(Math.round(d.trend.per_day_last_30 ?? 0))} por dia`}
+        <Tile label="Ritmo agora" value={pace(d.trend.per_day_last_30 ?? 0)}
           sub={d.trend.change_vs_prev_pct == null ? null : `${d.trend.change_vs_prev_pct > 0 ? '+' : ''}${d.trend.change_vs_prev_pct}% contra os 3 meses antes`} />
         <Tile label="Lugar na sua rede" value={cmp ? `nº ${cmp.volume_rank_last_90d} de ${cmp.relationships_compared + 1}` : '—'}
           sub={cmp ? `${int(cmp.volume_last_90d)} mensagens em 90 dias · mediana das outras: ${int(cmp.median_volume_last_90d ?? 0)}` : null} />
