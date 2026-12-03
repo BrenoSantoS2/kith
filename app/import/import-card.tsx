@@ -102,6 +102,18 @@ const GUIDES: Record<string, Method[]> = {
       diskStep,
     ] },
   ],
+  fireflies: [
+    { id: 'key', label: 'Chave de API do Fireflies', finish: 'connect', steps: [
+      <>No {ext('https://app.fireflies.ai', 'Fireflies')}, abra <b>Integrations › Fireflies API</b> (ou <b>Settings › Developer Settings</b>) e copie a sua chave de API.</>,
+      <>Cole aqui embaixo. A chave fica só no seu computador. O Kith traz quem estava em cada reunião e, no chat, lê o resumo na hora.</>,
+    ] },
+  ],
+  fathom: [
+    { id: 'key', label: 'Chave de API do Fathom', finish: 'connect', steps: [
+      <>No {ext('https://fathom.video', 'Fathom')}, abra <b>User Settings › API Access</b> e gere uma chave de API.</>,
+      <>Cole aqui embaixo. A chave fica só no seu computador. O Kith traz quem estava em cada reunião e, no chat, lê o resumo na hora.</>,
+    ] },
+  ],
   telegram: [
     { id: 'export', label: 'Exportar do Telegram Desktop', finish: 'drop', drop: 'Solte aqui a pasta do export (ou o result.json)', accept: '.json,.zip', steps: [
       <>Instale o {ext('https://desktop.telegram.org', 'Telegram Desktop')} (o app do computador) e entre na sua conta.</>,
@@ -317,7 +329,7 @@ export default function ImportCard({ source, count, last, conn }: { source: Sour
   const stateLabel = { off: 'desligado', on: 'ativo', warn: 'com erros', failed: 'falhou' }[state]
   const stats = last ? Object.entries(last.stats).filter(([k, v]) => v && !HIDDEN.has(k)) : []
   const summary = SUMMARY.filter((k) => last?.stats[k]).slice(0, 2)
-  const byPath = source.key !== 'granola' // o Granola vem pela conta, não por arquivo
+  const byPath = !ACCOUNT[source.key] // Granola, Fireflies e Fathom vêm pela conta, não por arquivo
   const resync = !!last && source.key !== 'whatsapp' && byPath && !!path // reimporta do mesmo lugar da última vez
 
   return (
@@ -351,7 +363,7 @@ export default function ImportCard({ source, count, last, conn }: { source: Sour
               <span className="ki-step__n">{method.steps.length + 1}</span>
               <div className="ki-step__body">
                 {method.finish === 'connect' ? (
-                  <GranolaAction conn={conn} onMsg={setMsg} />
+                  <AccountAction source={source.key} conn={conn} onMsg={setMsg} />
                 ) : method.finish === 'desktop' ? (
                   <button disabled={busy} onClick={() => run({ path: '' })} className="btn btn-primary gap-2">
                     <ArrowsClockwise size={14} weight="bold" className={busy ? 'animate-spin' : ''} />
@@ -438,18 +450,27 @@ export default function ImportCard({ source, count, last, conn }: { source: Sour
   )
 }
 
-/** Último passo do Granola: conectar a conta (login no navegador) ou, já conectado, sincronizar e desconectar. */
-function GranolaAction({ conn, onMsg }: { conn?: Conn; onMsg: (text: string | null) => void }) {
+/** Fontes conectadas por conta: o Granola entra pelo login no navegador; Fireflies e Fathom, pela chave de API. */
+const ACCOUNT: Record<string, { base: string; label: string; mode: 'oauth' | 'key' }> = {
+  granola: { base: '/api/granola', label: 'Granola', mode: 'oauth' },
+  fireflies: { base: '/api/meetings/fireflies', label: 'Fireflies', mode: 'key' },
+  fathom: { base: '/api/meetings/fathom', label: 'Fathom', mode: 'key' },
+}
+
+/** Último passo das fontes por conta: conectar (login ou chave) ou, já conectado, sincronizar e desconectar. */
+function AccountAction({ source, conn, onMsg }: { source: string; conn?: Conn; onMsg: (text: string | null) => void }) {
   const router = useRouter()
+  const acc = ACCOUNT[source]
   const [status, setStatus] = useState<Conn>(conn ?? { connected: false, email: null, syncedAt: null, error: null })
   const [phase, setPhase] = useState<'idle' | 'waiting' | 'syncing'>('idle')
+  const [key, setKey] = useState('')
   useEffect(() => { if (conn) setStatus(conn) }, [conn])
 
   async function sync() {
     setPhase('syncing'); onMsg(null)
     try {
-      const r = await fetch('/api/granola/sync', { method: 'POST' })
-      if (!r.ok) onMsg(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? 'não deu pra sincronizar o Granola')
+      const r = await fetch(`${acc.base}/sync`, { method: 'POST' })
+      if (!r.ok) onMsg(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `não deu pra sincronizar o ${acc.label}`)
     } finally {
       setPhase('idle')
       router.refresh()
@@ -461,7 +482,7 @@ function GranolaAction({ conn, onMsg }: { conn?: Conn; onMsg: (text: string | nu
     if (phase !== 'waiting') return
     const started = Date.now()
     const t = setInterval(async () => {
-      const s = (await fetch('/api/granola').then((r) => r.json()).catch(() => null)) as Conn | null
+      const s = (await fetch(acc.base).then((r) => r.json()).catch(() => null)) as Conn | null
       if (s?.connected) { clearInterval(t); setStatus(s); void sync() }
       else if (Date.now() - started > 10 * 60 * 1000) { clearInterval(t); setPhase('idle') }
     }, 2000)
@@ -471,24 +492,36 @@ function GranolaAction({ conn, onMsg }: { conn?: Conn; onMsg: (text: string | nu
 
   async function connect() {
     onMsg(null)
-    const r = await fetch('/api/granola/connect', { method: 'POST' })
+    if (acc.mode === 'key') {
+      setPhase('syncing')
+      const r = await fetch(acc.base, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key }) })
+      const body = (await r.json().catch(() => null)) as (Conn & { error?: string }) | null
+      if (!r.ok || !body?.connected) { setPhase('idle'); onMsg(body?.error ?? `não deu pra conectar o ${acc.label}`); return }
+      setKey(''); setStatus(body); await sync()
+      return
+    }
+    const r = await fetch(`${acc.base}/connect`, { method: 'POST' })
     const body = (await r.json().catch(() => null)) as { url?: string; error?: string } | null
-    if (!body?.url) { onMsg(body?.error ?? 'não deu pra abrir o login do Granola'); return }
+    if (!body?.url) { onMsg(body?.error ?? `não deu pra abrir o login do ${acc.label}`); return }
     window.open(body.url, '_blank') // no app, abre no navegador padrão
     setPhase('waiting')
   }
 
   async function disconnect() {
-    await fetch('/api/granola', { method: 'DELETE' })
+    await fetch(acc.base, { method: 'DELETE' })
     setStatus({ connected: false, email: null, syncedAt: null, error: null })
     router.refresh()
   }
 
   if (!status.connected) return (
     <div className="ki-connect">
-      <button disabled={phase !== 'idle'} onClick={connect} className="btn btn-primary gap-2">
+      {acc.mode === 'key' && (
+        <input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={`cole aqui a chave de API do ${acc.label}`}
+          className="field w-full max-w-sm" autoComplete="off" spellCheck={false} onKeyDown={(e) => { if (e.key === 'Enter' && key.trim()) void connect() }} />
+      )}
+      <button disabled={phase !== 'idle' || (acc.mode === 'key' && !key.trim())} onClick={connect} className="btn btn-primary gap-2">
         <LinkSimple size={14} weight="bold" />
-        {phase === 'waiting' ? 'esperando o login no navegador…' : phase === 'syncing' ? 'trazendo as reuniões…' : 'conectar o Granola'}
+        {phase === 'waiting' ? 'esperando o login no navegador…' : phase === 'syncing' ? 'trazendo as reuniões…' : `conectar o ${acc.label}`}
       </button>
       {phase === 'waiting' && <button type="button" className="ki-ghost" onClick={connect}>abrir o login de novo</button>}
       {status.error && phase === 'idle' && <p className="ki-connect__err"><WarningCircle size={13} weight="fill" />{status.error}</p>}

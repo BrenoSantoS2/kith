@@ -8,6 +8,7 @@ import { importTelegram } from './telegram'
 import { importMessenger } from './messenger'
 import { importMacMail } from './macmail'
 import { importMacCalendar } from './maccal'
+import { importMeetingSnapshot } from './shared/meetings'
 import { importInstagram } from './instagram'
 import { importLinkedin } from './linkedin'
 import { Store, type ImportOptions, type ImportResult } from './shared/store'
@@ -27,6 +28,9 @@ export const IMPORTERS = {
   messenger: importMessenger,
   macmail: importMacMail,
   maccal: importMacCalendar,
+  // Fireflies e Fathom: o app busca pela chave de API (lib/meetings) e importa o retrato como o Granola
+  fireflies: importMeetingSnapshot,
+  fathom: importMeetingSnapshot,
 } as const
 
 export type Source = keyof typeof IMPORTERS

@@ -8,7 +8,7 @@ import { Avatar } from '../avatar'
 
 const Atlas = dynamic(() => import('./atlas'), { ssr: false, loading: () => <div className="kp-map kp-map--loading" /> })
 
-const LOGO: Record<string, string> = { whatsapp: 'whatsapp.svg', linkedin: 'linkedin.svg', google: 'google.svg', instagram: 'instagram.svg', vcard: 'apple.svg', agenda: 'contacts.svg', granola: 'granola.png', imessage: 'imessage.svg', calls: 'phone.svg', telegram: 'telegram.svg', messenger: 'messenger.svg', macmail: 'mail.svg', maccal: 'calendar.svg' }
+const LOGO: Record<string, string> = { whatsapp: 'whatsapp.svg', linkedin: 'linkedin.svg', google: 'google.svg', instagram: 'instagram.svg', vcard: 'apple.svg', agenda: 'contacts.svg', granola: 'granola.png', imessage: 'imessage.svg', calls: 'phone.svg', telegram: 'telegram.svg', messenger: 'messenger.svg', macmail: 'mail.svg', maccal: 'calendar.svg', fireflies: 'fireflies.svg', fathom: 'fathom.svg' }
 const TIER: Record<string, string> = { proximo: 'próximo', conhecido: 'conhecido' }
 const PAGE = 100
 

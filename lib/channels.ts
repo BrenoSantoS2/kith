@@ -3,7 +3,7 @@ import type { DB } from '../db'
 // Todas as conexões que você tem com uma pessoa (unificada), canal por canal, com o link pra
 // abrir a pessoa naquela plataforma. Só metadados: contagens, datas, cargo; nunca conteúdo.
 
-export type ChannelKind = 'whatsapp' | 'imessage' | 'telegram' | 'messenger' | 'calls' | 'linkedin' | 'instagram' | 'gmail' | 'macmail' | 'calendar' | 'maccal' | 'granola' | 'contacts'
+export type ChannelKind = 'whatsapp' | 'imessage' | 'telegram' | 'messenger' | 'calls' | 'linkedin' | 'instagram' | 'gmail' | 'macmail' | 'calendar' | 'maccal' | 'granola' | 'fireflies' | 'fathom' | 'contacts'
 
 export type Channel = {
   kind: ChannelKind
@@ -21,6 +21,9 @@ export type Channel = {
   contactId: number
 }
 
+const MEETING_TOOLS: Record<'granola' | 'fireflies' | 'fathom', { label: string; logo: string }> = {
+  granola: { label: 'Granola', logo: 'granola.png' }, fireflies: { label: 'Fireflies', logo: 'fireflies.svg' }, fathom: { label: 'Fathom', logo: 'fathom.svg' },
+}
 const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : null)
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`
 
@@ -123,11 +126,12 @@ export function loadChannels(db: DB, contactId: number): Channel[] {
         details: [a.last ? `última ${fmtDate(a.last)}` : null].filter(Boolean) as string[],
         link: null,
       })
-    } else if (m.source === 'granola') {
+    } else if (m.source === 'granola' || m.source === 'fireflies' || m.source === 'fathom') {
       const a = agg(`contact_id = ?`, m.id)
       const lastMeeting = x.last_meeting as { title?: string | null; url?: string | null } | undefined
+      const tool = MEETING_TOOLS[m.source]
       if (a.n) out.push({
-        kind: 'granola', label: 'Granola', logo: 'granola.png', contactId: m.id, last: a.last, weight: a.n * 6,
+        kind: m.source, label: tool.label, logo: tool.logo, contactId: m.id, last: a.last, weight: a.n * 6,
         summary: plural(a.n, 'reunião gravada', 'reuniões gravadas'),
         details: [a.last ? `última ${fmtDate(a.last)}` : null, lastMeeting?.title ? `“${lastMeeting.title}”` : null].filter(Boolean) as string[],
         link: lastMeeting?.url ? { href: lastMeeting.url, label: 'abrir a última nota' } : null,

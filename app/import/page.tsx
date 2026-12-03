@@ -1,5 +1,6 @@
 import { getDb } from '@/db'
 import { granolaStatus } from '@/lib/granola/mcp'
+import { isKeySource, keyStatus } from '@/lib/meetings/sync'
 import type { Source } from './import-card'
 import ImportHub, { type HubItem } from './import-hub'
 
@@ -11,6 +12,8 @@ const SOURCES: (Source & { mac?: boolean })[] = [
   { key: 'linkedin', logo: 'linkedin.svg', label: 'LinkedIn', hint: 'Pasta extraída do export (Connections.csv, messages.csv).', placeholder: '~/Downloads/Basic_LinkedInDataExport', brand: '#0A66C2' },
   { key: 'instagram', logo: 'instagram.svg', label: 'Instagram', hint: 'Pasta extraída do export em JSON.', placeholder: '~/Downloads/instagram-xxx', brand: '#E1306C' },
   { key: 'google', logo: 'google.svg', label: 'Google', hint: 'Pasta extraída do Takeout: Contatos, Agenda e Gmail. Do Gmail só lê remetente, destinatários e data.', placeholder: '~/Downloads/Takeout', brand: '#4285F4' },
+  { key: 'fireflies', logo: 'fireflies.svg', label: 'Fireflies', hint: 'Reuniões gravadas no Fireflies: quem estava em cada uma. Conecta com a chave de API.', placeholder: '', brand: '#7B4DFF' },
+  { key: 'fathom', logo: 'fathom.svg', label: 'Fathom', hint: 'Reuniões gravadas no Fathom: quem estava em cada uma. Conecta com a chave de API.', placeholder: '', brand: '#9187FF' },
   { key: 'imessage', logo: 'imessage.svg', label: 'iMessage e SMS', hint: 'Vazio = o chat.db do app Mensagens deste Mac.', placeholder: '(padrão do app Mensagens)', brand: '#34C759', mac: true },
   { key: 'telegram', logo: 'telegram.svg', label: 'Telegram', hint: 'Pasta do export do Telegram Desktop (JSON) ou o result.json.', placeholder: '~/Downloads/Telegram Desktop/DataExport', brand: '#26A5E4' },
   { key: 'messenger', logo: 'messenger.svg', label: 'Messenger', hint: 'Pasta extraída do "Baixar suas informações" do Facebook (JSON).', placeholder: '~/Downloads/facebook-xxx', brand: '#0866FF' },
@@ -28,7 +31,7 @@ export default function ImportPage() {
     const count = db.prepare(`SELECT count(*) FROM contact WHERE source = ?`).pluck().get(s.key) as number
     return {
       source: s, count, last: last ? { at: last.imported_at, status: last.status, stats: JSON.parse(last.stats_json ?? '{}'), errors: JSON.parse(last.errors_json ?? '[]'), path: last.file_path } : null,
-      ...(s.key === 'granola' ? { conn: granolaStatus(db) } : {}),
+      ...(s.key === 'granola' ? { conn: granolaStatus(db) } : isKeySource(s.key) ? { conn: keyStatus(db, s.key) } : {}),
     }
   })
   const fresh = items.every((i) => !i.last)

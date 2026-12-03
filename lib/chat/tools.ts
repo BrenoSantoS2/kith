@@ -6,8 +6,7 @@ import { introducersFor, loadCompany } from '../companies'
 import { loadPerson } from '../person'
 import { listContacts, type TierFilter } from '../queries'
 import { relationshipDynamics } from './dynamics'
-import { granolaStatus } from '../granola/mcp'
-import { meetingNotes, MEETING_TOOL } from './meetings'
+import { anyMeetingSource, meetingNotes, MEETING_TOOL } from './meetings'
 import { addMemory, notesByPerson, removeMemory } from './memory'
 import { readConversation, searchMessages } from './messages'
 import { businessCircle } from './self'
@@ -402,7 +401,7 @@ Use pra: quem já falou de um alvo/empresa (é assim que se descobre que um amig
 ]
 
 /** As ferramentas desta conversa: as do banco local e, com o Granola conectado, a das reuniões. */
-export const toolsFor = (db: DB): Anthropic.Beta.BetaTool[] => (granolaStatus(db).connected ? [...TOOLS, MEETING_TOOL] : TOOLS)
+export const toolsFor = (db: DB): Anthropic.Beta.BetaTool[] => (anyMeetingSource(db) ? [...TOOLS, MEETING_TOOL] : TOOLS)
 
 export const TOOL_LABEL: Record<string, string> = {
   search_people: 'Buscando na rede',
@@ -417,7 +416,7 @@ export const TOOL_LABEL: Record<string, string> = {
   read_conversation: 'Lendo a conversa',
   remember: 'Guardando na memória',
   forget: 'Apagando da memória',
-  meeting_notes: 'Lendo as reuniões no Granola',
+  meeting_notes: 'Lendo as reuniões gravadas',
   web_search: 'Pesquisando na web',
 }
 
