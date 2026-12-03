@@ -22,7 +22,7 @@ export type Channel = {
 }
 
 const MEETING_TOOLS: Record<'granola' | 'fireflies' | 'fathom', { label: string; logo: string }> = {
-  granola: { label: 'Granola', logo: 'granola.png' }, fireflies: { label: 'Fireflies', logo: 'fireflies.svg' }, fathom: { label: 'Fathom', logo: 'fathom.svg' },
+  granola: { label: 'Granola', logo: 'granola.png' }, fireflies: { label: 'Fireflies', logo: 'fireflies.png' }, fathom: { label: 'Fathom', logo: 'fathom.png' },
 }
 const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : null)
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`
@@ -114,7 +114,7 @@ export function loadChannels(db: DB, contactId: number): Channel[] {
       const mail = agg(`contact_id = ? AND ext_id LIKE 'mail:%'`, m.id)
       const cal = agg(`contact_id = ? AND ext_id LIKE 'cal:%'`, m.id)
       if (mail.n || cal.n) out.push({
-        kind: 'outlook', label: 'Outlook', logo: 'outlook.svg', contactId: m.id, last: [mail.last, cal.last].filter(Boolean).sort().pop() ?? null, weight: mail.n + mail.out * 2 + cal.n * 6,
+        kind: 'outlook', label: 'Outlook', logo: 'outlook.png', contactId: m.id, last: [mail.last, cal.last].filter(Boolean).sort().pop() ?? null, weight: mail.n + mail.out * 2 + cal.n * 6,
         summary: [mail.n ? `${plural(mail.n, 'email', 'emails')}${mail.out ? ` (${mail.out.toLocaleString('pt-BR')} seus)` : ''}` : null, cal.n ? plural(cal.n, 'reunião', 'reuniões') : null].filter(Boolean).join(' · '),
         details: [cal.last ? `última reunião ${fmtDate(cal.last)}` : null, mail.last ? `último email ${fmtDate(mail.last)}` : null, m.source_id].filter(Boolean) as string[],
         link: { href: `mailto:${m.source_id}`, label: 'mandar email' },

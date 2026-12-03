@@ -12,9 +12,9 @@ const BY_SOURCE: Record<string, SourceBadge> = {
   telegram: { key: 'telegram', label: 'Telegram', logo: 'telegram.svg' },
   messenger: { key: 'messenger', label: 'Messenger', logo: 'messenger.svg' },
   macmail: { key: 'macmail', label: 'Mail do Mac', logo: 'mail.png' },
-  fireflies: { key: 'fireflies', label: 'Fireflies', logo: 'fireflies.svg' },
-  fathom: { key: 'fathom', label: 'Fathom', logo: 'fathom.svg' },
-  outlook: { key: 'outlook', label: 'Outlook', logo: 'outlook.svg' },
+  fireflies: { key: 'fireflies', label: 'Fireflies', logo: 'fireflies.png' },
+  fathom: { key: 'fathom', label: 'Fathom', logo: 'fathom.png' },
+  outlook: { key: 'outlook', label: 'Outlook', logo: 'outlook.png' },
   maccal: { key: 'maccal', label: 'Agenda do Mac', logo: 'calendar.png' },
   agenda: { key: 'agenda', label: 'Agenda do celular', logo: 'contacts.svg' },
 }
