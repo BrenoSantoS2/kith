@@ -21,7 +21,10 @@ const STAT_LABEL: Record<string, string> = {
   txt_messages: 'mensagens', connections: 'conexões', messages: 'mensagens', migrated_urls: 'URLs migradas', aliased_by_name: 'perfis reconhecidos pelo nome',
   followers: 'seguidores', following: 'seguindo', mutual: 'mútuos', dm_threads: 'conversas', dm_messages: 'mensagens', dm_linked: 'DMs ligadas a perfis',
   cards: 'cartões', phones: 'telefones', emails: 'emails', contacts_cards: 'contatos', meetings: 'reuniões', meetings_too_big: 'reuniões grandes ignoradas',
-  meetings_declined: 'reuniões recusadas', meetings_without_people: 'notas sem convidados', meetings_not_mine: 'reuniões de outra agenda', emails_sent: 'emails enviados', emails_received: 'emails recebidos',
+  meetings_declined: 'reuniões recusadas', meetings_without_people: 'notas sem convidados', meetings_cancelled: 'reuniões canceladas',
+  skipped_reactions: 'reações ignoradas', calls: 'ligações atendidas', missed_calls: 'ligações sem resposta', calls_unknown: 'ligações sem número',
+  call_minutes: 'minutos de ligação', facetime: 'FaceTimes', telegram_contacts: 'contatos do Telegram', skipped_chats: 'canais e bots ignorados',
+  friends: 'amigos no Facebook', emails_junk: 'spam e lixeira ignorados', meetings_not_mine: 'reuniões de outra agenda', emails_sent: 'emails enviados', emails_received: 'emails recebidos',
   emails_bulk: 'newsletters/automáticos ignorados', emails_mass: 'disparos ignorados', emails_no_date: 'emails sem data', removed_automated: 'automáticos limpos',
 }
 const HIDDEN = new Set(['me_detected', 'me_emails', 'self_detected', 'contacts'])
@@ -30,10 +33,16 @@ const SUMMARY = ['threads', 'interactions', 'connections', 'messages', 'dm_messa
 
 // Como conseguir os dados de cada fonte: passos numerados, um conjunto por jeito de importar.
 // O último passo é a ação: soltar o arquivo aqui (ou clicar pra escolher) ou conectar o WhatsApp Desktop.
-type Method = { id: string; label: string; steps: React.ReactNode[]; finish: 'drop' | 'desktop' | 'connect'; drop?: string; accept?: string }
+type Method = {
+  id: string; label: string; steps: React.ReactNode[]; finish: 'drop' | 'desktop' | 'connect'; drop?: string; accept?: string
+  /** 'desktop': o texto do botão na primeira vez e depois (lê direto do Mac) */
+  first?: string; again?: string
+}
 // abre direto em Ajustes do Sistema › Privacidade e Segurança › Acesso Total ao Disco
 const DISK_ACCESS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles'
 const ext = (href: string, text: string) => <a href={href} target="_blank" rel="noreferrer">{text}</a>
+/** O passo do Acesso Total ao Disco, igual pra todas as fontes que o Kith lê direto do Mac. */
+const diskStep = <>Dê <b>Acesso Total ao Disco</b> pro Kith: {ext(DISK_ACCESS, 'abra os Ajustes')} e ligue o Kith na lista (se não aparecer, clique em + e escolha o Kith em Aplicativos). Se você já deu pro WhatsApp, já está feito.</>
 const GUIDES: Record<string, Method[]> = {
   whatsapp: [
     { id: 'desktop', label: 'WhatsApp Desktop · automático', finish: 'desktop', steps: [
@@ -63,6 +72,47 @@ const GUIDES: Record<string, Method[]> = {
     { id: 'takeout', label: 'Google Takeout', finish: 'drop', drop: 'Solte aqui os .zip do Takeout, todos de uma vez (ou a pasta extraída)', accept: '.zip', steps: [
       <>Abra o {ext('https://takeout.google.com', 'Google Takeout')} e clique em <b>Desmarcar tudo</b>.</>,
       <>Marque <b>Contatos</b>, <b>Agenda</b> e <b>Gmail</b> e crie a exportação. O link chega por email. Do Gmail, o Kith só lê quem mandou, pra quem e quando.</>,
+    ] },
+  ],
+  imessage: [
+    { id: 'mac', label: 'App Mensagens do Mac', finish: 'desktop', first: 'ler o iMessage', again: 'atualizar o iMessage', steps: [
+      <>No Mac, abra o app <b>Mensagens</b> e entre com o seu Apple ID. Pra trazer as conversas do iPhone, ligue <b>Mensagens no iCloud</b> (Mensagens › Ajustes › iMessage).</>,
+      <>Entram o iMessage e os SMS que aparecem no Mac. O texto fica só aqui; o nome de cada pessoa vem da sua agenda e do WhatsApp.</>,
+      diskStep,
+    ] },
+  ],
+  macmail: [
+    { id: 'mac', label: 'App Mail do Mac', finish: 'desktop', first: 'ler o Mail', again: 'atualizar o Mail', steps: [
+      <>Funciona com as contas que estão no app <b>Mail</b> do Mac (Gmail, Outlook, iCloud…). Se ainda não usa, adicione em <b>Mail › Ajustes › Contas</b> e espere ele baixar os emails.</>,
+      <>Do email, o Kith só lê quem mandou, pra quem e quando, nunca o texto. Newsletters e remetentes automáticos ficam de fora.</>,
+      diskStep,
+    ] },
+  ],
+  maccal: [
+    { id: 'mac', label: 'App Calendário do Mac', finish: 'desktop', first: 'ler a agenda', again: 'atualizar a agenda', steps: [
+      <>Funciona com as agendas que estão no app <b>Calendário</b> do Mac (Google, Outlook, iCloud). Se faltar alguma, adicione em <b>Calendário › Ajustes › Contas</b>.</>,
+      <>Entram as reuniões em que você estava, com quem foi convidado. Reunião conta como encontro; as recusadas e as com mais de 15 pessoas ficam de fora.</>,
+      diskStep,
+    ] },
+  ],
+  calls: [
+    { id: 'mac', label: 'Ligações do iPhone no Mac', finish: 'desktop', first: 'ler as ligações', again: 'atualizar as ligações', steps: [
+      <>No iPhone, ligue <b>Ajustes › Telefone › Ligações em Outros Dispositivos</b> e escolha este Mac (os dois com o mesmo Apple ID).</>,
+      <>Entram as ligações e os FaceTimes: quem ligou, quando e quanto tempo. Ligação atendida conta como encontro.</>,
+      diskStep,
+    ] },
+  ],
+  telegram: [
+    { id: 'export', label: 'Exportar do Telegram Desktop', finish: 'drop', drop: 'Solte aqui a pasta do export (ou o result.json)', accept: '.json,.zip', steps: [
+      <>Instale o {ext('https://desktop.telegram.org', 'Telegram Desktop')} (o app do computador) e entre na sua conta.</>,
+      <>Vá em <b>Ajustes › Avançado › Exportar dados do Telegram</b>. Marque <b>Lista de contatos</b>, <b>Conversas pessoais</b> e <b>Grupos privados</b>, escolha o formato <b>JSON</b> e exporte.</>,
+    ] },
+  ],
+  messenger: [
+    { id: 'zip', label: 'Arquivo do Facebook', finish: 'drop', drop: 'Solte aqui o .zip do Facebook (ou a pasta extraída)', accept: '.zip,.json', steps: [
+      <>No Facebook, abra <b>Central de Contas › Suas informações e permissões › Baixar suas informações</b>.</>,
+      <>Escolha <b>Mensagens</b> e <b>Amigos</b>, <b>todo o período</b>, formato <b>JSON</b>. O link chega por email.</>,
+      <>As conversas criptografadas (o padrão do Messenger desde 2024) não vêm nesse pacote: baixe pelo próprio Messenger, nas configurações de privacidade (armazenamento seguro das mensagens), e solte aqui também.</>,
     ] },
   ],
   granola: [
@@ -305,7 +355,7 @@ export default function ImportCard({ source, count, last, conn }: { source: Sour
                 ) : method.finish === 'desktop' ? (
                   <button disabled={busy} onClick={() => run({ path: '' })} className="btn btn-primary gap-2">
                     <ArrowsClockwise size={14} weight="bold" className={busy ? 'animate-spin' : ''} />
-                    {busy ? 'importando…' : last ? 'sincronizar o WhatsApp Desktop' : 'conectar WhatsApp Desktop'}
+                    {busy ? 'importando…' : last ? (method.again ?? 'sincronizar o WhatsApp Desktop') : (method.first ?? 'conectar WhatsApp Desktop')}
                   </button>
                 ) : (
                   <button type="button" className="ki-drop" disabled={busy} onClick={() => fileInput.current?.click()}>

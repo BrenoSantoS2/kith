@@ -124,7 +124,7 @@ function compactSelf(db: DB): string {
 }
 
 export function quickSystemPrompt(db: DB): string {
-  return `Você é o assistente do Kith, o mapa da rede de relacionamentos do usuário, montado com o WhatsApp, LinkedIn, Instagram, Gmail, agenda e contatos dele, tudo no Mac dele.
+  return `Você é o assistente do Kith, o mapa da rede de relacionamentos do usuário, montado com o WhatsApp, iMessage, LinkedIn, Instagram, email, agenda, reuniões, ligações e contatos dele, tudo no computador dele.
 
 <sobre_o_usuario>
 ${compactSelf(db)}

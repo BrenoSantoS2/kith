@@ -5,18 +5,25 @@ import ImportHub, { type HubItem } from './import-hub'
 
 export const dynamic = 'force-dynamic'
 
-const SOURCES: Source[] = [
+// mac: só existe no Mac (lê os apps do próprio Mac); no Windows fica de fora
+const SOURCES: (Source & { mac?: boolean })[] = [
   { key: 'whatsapp', logo: 'whatsapp.svg', label: 'WhatsApp', hint: 'Vazio = ChatStorage do WhatsApp Desktop. Ou caminho de um .zip/_chat.txt exportado.', placeholder: '(padrão do WhatsApp Desktop)', brand: '#25D366' },
   { key: 'linkedin', logo: 'linkedin.svg', label: 'LinkedIn', hint: 'Pasta extraída do export (Connections.csv, messages.csv).', placeholder: '~/Downloads/Basic_LinkedInDataExport', brand: '#0A66C2' },
   { key: 'instagram', logo: 'instagram.svg', label: 'Instagram', hint: 'Pasta extraída do export em JSON.', placeholder: '~/Downloads/instagram-xxx', brand: '#E1306C' },
   { key: 'google', logo: 'google.svg', label: 'Google', hint: 'Pasta extraída do Takeout: Contatos, Agenda e Gmail. Do Gmail só lê remetente, destinatários e data.', placeholder: '~/Downloads/Takeout', brand: '#4285F4' },
+  { key: 'imessage', logo: 'imessage.svg', label: 'iMessage e SMS', hint: 'Vazio = o chat.db do app Mensagens deste Mac.', placeholder: '(padrão do app Mensagens)', brand: '#34C759', mac: true },
+  { key: 'telegram', logo: 'telegram.svg', label: 'Telegram', hint: 'Pasta do export do Telegram Desktop (JSON) ou o result.json.', placeholder: '~/Downloads/Telegram Desktop/DataExport', brand: '#26A5E4' },
+  { key: 'messenger', logo: 'messenger.svg', label: 'Messenger', hint: 'Pasta extraída do "Baixar suas informações" do Facebook (JSON).', placeholder: '~/Downloads/facebook-xxx', brand: '#0866FF' },
+  { key: 'macmail', logo: 'mail.svg', label: 'Mail do Mac', hint: 'Vazio = o índice do app Mail deste Mac.', placeholder: '(padrão do app Mail)', brand: '#1A8CFF', mac: true },
+  { key: 'maccal', logo: 'calendar.svg', label: 'Agenda do Mac', hint: 'Vazio = o banco do app Calendário deste Mac.', placeholder: '(padrão do app Calendário)', brand: '#FF3B30', mac: true },
+  { key: 'calls', logo: 'phone.svg', label: 'Ligações', hint: 'Vazio = o histórico de ligações que o iPhone manda pro Mac.', placeholder: '(padrão do Mac)', brand: '#30B94D', mac: true },
   { key: 'granola', logo: 'granola.png', label: 'Granola', hint: 'Reuniões gravadas no Granola: quem estava em cada uma. Conecta com a sua conta.', placeholder: '', brand: '#B5C24A' },
   { key: 'vcard', logo: 'apple.svg', label: 'Contatos do iPhone', hint: 'Arquivo .vcf (Contatos do Mac → Exportar vCard, com fotos ligadas nos Ajustes) ou pasta com .vcf.', placeholder: '~/Downloads/contatos.vcf', brand: '#8E8E93' },
 ]
 
 export default function ImportPage() {
   const db = getDb()
-  const items: HubItem[] = SOURCES.map((s) => {
+  const items: HubItem[] = SOURCES.filter((s) => !s.mac || process.platform === 'darwin').map(({ mac: _mac, ...s }) => {
     const last = db.prepare(`SELECT * FROM source_import WHERE source = ? ORDER BY id DESC LIMIT 1`).get(s.key) as any
     const count = db.prepare(`SELECT count(*) FROM contact WHERE source = ?`).pluck().get(s.key) as number
     return {

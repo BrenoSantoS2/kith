@@ -2,6 +2,7 @@ import { MapPin } from 'lucide-react'
 import Link from 'next/link'
 import { getDb } from '@/db'
 import { loadProfile } from '@/lib/profile'
+import { badgeFor } from '@/lib/source-badges'
 import { Avatar } from '../avatar'
 import { KithMark } from '../kith-mark'
 import ProfileBody from './profile-body'
@@ -9,7 +10,7 @@ import './profile.css'
 
 export const dynamic = 'force-dynamic'
 
-const SOURCE_LABEL: Record<string, string> = { whatsapp: 'WhatsApp', linkedin: 'LinkedIn', google: 'Google', instagram: 'Instagram', vcard: 'iPhone', granola: 'Granola' }
+const SOURCE_LABEL: Record<string, string> = { whatsapp: 'WhatsApp', linkedin: 'LinkedIn', google: 'Google', instagram: 'Instagram', vcard: 'iPhone', granola: 'Granola', imessage: 'iMessage', calls: 'Ligações', telegram: 'Telegram', messenger: 'Messenger', macmail: 'Mail', maccal: 'Agenda do Mac' }
 
 export default function ProfilePage() {
   const m = loadProfile(getDb())
@@ -34,7 +35,7 @@ export default function ProfilePage() {
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[15px] text-metal-600">
           {m.linkedin?.location && <span className="inline-flex items-center gap-1"><MapPin size={14} />{m.linkedin.location.replace(/, Brazil$/, '')}</span>}
           {current.map((p, i) => <span key={i}>· {p.title} na <b className="font-medium text-ink">{p.company}</b></span>)}
-          {Object.entries(m.stats.sources).sort((a, b) => b[1] - a[1]).map(([s]) => <span key={s} className="kp-src"><img src={`/logos/${s === 'vcard' ? 'apple.svg' : s === 'granola' ? 'granola.png' : `${s}.svg`}`} alt="" />{SOURCE_LABEL[s] ?? s}</span>)}
+          {Object.entries(m.stats.sources).sort((a, b) => b[1] - a[1]).map(([s]) => <span key={s} className="kp-src"><img src={`/logos/${badgeFor(s).logo || `${s}.svg`}`} alt="" />{SOURCE_LABEL[s] ?? s}</span>)}
         </div>
       </div>
 

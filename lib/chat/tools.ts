@@ -309,7 +309,7 @@ inactive_days: só quem não fala com o usuário há mais de N dias (ex.: 180 pr
   },
   {
     name: 'get_person',
-    description: 'Dossiê de uma pessoa da rede pelo id: cargo, empresa, proximidade, todos os canais (WhatsApp, LinkedIn, Gmail, Agenda, Instagram) com volume e datas, grupos e círculos em comum, atividade por mês. Use pra screening e antes de sugerir abordagem.',
+    description: 'Dossiê de uma pessoa da rede pelo id: cargo, empresa, proximidade, todos os canais (WhatsApp, iMessage, ligações, LinkedIn, email, agenda, reuniões, Instagram) com volume e datas, grupos e círculos em comum, atividade por mês. Use pra screening e antes de sugerir abordagem.',
     input_schema: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'], additionalProperties: false },
   },
   {
@@ -361,7 +361,7 @@ inactive_days: só quem não fala com o usuário há mais de N dias (ex.: 180 pr
   },
   {
     name: 'search_messages',
-    description: `Busca no texto de todas as conversas do usuário no WhatsApp e no direct do Instagram (privadas e grupos), sem acento nem caixa. Cada termo casa por prefixo ("nubanq" não, mas "nuban" acha Nubank); frase entre espaços vira frase exata; separe alternativas com vírgula ou OR ("ana souza, nubank"). Devolve os trechos com 2 mensagens antes e depois, quem falou e a conversa. person_id restringe ao que a pessoa escreveu ou ao privado com ela.
+    description: `Busca no texto de todas as conversas do usuário no WhatsApp, no direct do Instagram e no iMessage/SMS (privadas e grupos), sem acento nem caixa. Cada termo casa por prefixo ("nubanq" não, mas "nuban" acha Nubank); frase entre espaços vira frase exata; separe alternativas com vírgula ou OR ("ana souza, nubank"). Devolve os trechos com 2 mensagens antes e depois, quem falou e a conversa. person_id restringe ao que a pessoa escreveu ou ao privado com ela.
 Use pra: quem já falou de um alvo/empresa (é assim que se descobre que um amigo conhece o CEO), contexto de uma relação, parentesco, o que a empresa do usuário faz.`,
     input_schema: {
       type: 'object',
@@ -377,7 +377,7 @@ Use pra: quem já falou de um alvo/empresa (é assim que se descobre que um amig
   },
   {
     name: 'read_conversation',
-    description: 'Lê a conversa em ordem (WhatsApp e direct do Instagram, juntos): o privado com uma pessoa (person_id) ou um grupo pelo nome (chat). Volta as mais recentes; pra ver mais antigas, passe before = oldest da chamada anterior. Use pra entender a relação, preparar reunião ou escrever no tom que o usuário usa com aquela pessoa.',
+    description: 'Lê a conversa em ordem (WhatsApp, direct do Instagram e iMessage/SMS, juntos): o privado com uma pessoa (person_id) ou um grupo pelo nome (chat). Volta as mais recentes; pra ver mais antigas, passe before = oldest da chamada anterior. Use pra entender a relação, preparar reunião ou escrever no tom que o usuário usa com aquela pessoa.',
     input_schema: {
       type: 'object',
       properties: {

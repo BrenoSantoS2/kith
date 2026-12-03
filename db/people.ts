@@ -19,11 +19,11 @@ export const REVIEW_SCORE = 0.7
 
 const PARTICLES = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'di', 'du', 'del', 'van', 'von', 'la', 'le', 'jr', 'junior'])
 /** Fontes onde a mesma pessoa pode ter vários registros (um por email). */
-const MULTI_RECORD = new Set(['google', 'instagram', 'granola'])
-const SOURCE_RANK: Record<string, number> = { whatsapp: 0, vcard: 1, google: 2, linkedin: 3, instagram: 4, granola: 5 }
+const MULTI_RECORD = new Set(['google', 'instagram', 'granola', 'imessage', 'calls', 'macmail', 'maccal'])
+const SOURCE_RANK: Record<string, number> = { whatsapp: 0, vcard: 1, google: 2, linkedin: 3, instagram: 4, granola: 5, calls: 6, imessage: 7, telegram: 8, messenger: 9, macmail: 10, maccal: 11 }
 /** Convidado de reunião (Agenda do Google ou Granola): nome completo do convite, um registro por email. */
 const fromInvite = (r: { source: string; extra_json: string }) => {
-  if (r.source === 'granola') return true
+  if (r.source === 'granola' || r.source === 'macmail' || r.source === 'maccal') return true
   if (r.source !== 'google') return false
   try { return JSON.parse(r.extra_json || '{}').origin !== 'contacts' } catch { return false }
 }
@@ -102,7 +102,7 @@ export function linkPeople(db: DB): LinkResult {
   if (selfTokens.length >= 2) {
     const mark = db.prepare(`UPDATE contact SET extra_json = json_set(extra_json, '$.is_self', json('true')) WHERE id = ?`)
     for (const r of rows) {
-      if ((r.source !== 'google' && r.source !== 'granola') || r.is_self) continue
+      if (!['google', 'granola', 'macmail', 'maccal'].includes(r.source) || r.is_self) continue
       const t = nameTokens(r.display_name)
       // "Ana Souza" = "Ana Maria Lima Souza" (mesmo primeiro e último nome, o curto contido no longo);
       // parentes ("Paula Souza") têm outro primeiro nome e ficam de fora
@@ -175,7 +175,11 @@ export function linkPeople(db: DB): LinkResult {
     if (r.source === 'vcard') return { tokens: nameTokens(r.display_name), strong: true }
     // Google: nome da agenda do Google vale como agenda; nome tirado de email/convite é o que a pessoa se deu
     if (r.source === 'google') return { tokens: nameTokens(r.display_name), strong: extra.origin === 'contacts' }
-    if (r.source === 'granola') return { tokens: nameTokens(r.display_name), strong: false }
+    if (r.source === 'granola' || r.source === 'macmail' || r.source === 'maccal') return { tokens: nameTokens(r.display_name), strong: false }
+    // ligação: o nome é o que o iPhone mostrou, tirado da sua agenda
+    if (r.source === 'calls') return r.display_name ? { tokens: nameTokens(r.display_name), strong: true } : null
+    // Telegram: o nome que você salvou ou o que a pessoa se deu; Messenger: o nome do perfil do Facebook
+    if (r.source === 'telegram' || r.source === 'messenger') return { tokens: nameTokens(r.display_name), strong: false }
     if (r.source === 'instagram') {
       // nome da DM ("Fernando Mendes") ou o @ quando parece nome ("fer.mendes" -> fer mendes)
       const name = r.source_id.startsWith('dm:') ? r.display_name : r.display_name !== r.source_id ? r.display_name : r.source_id.replace(/[._]+/g, ' ')
@@ -197,7 +201,7 @@ export function linkPeople(db: DB): LinkResult {
   const given = new Set([...givenCount].filter(([, n]) => n >= 2).map(([t]) => t))
 
   // lado "nome completo": LinkedIn e quem veio de Gmail/Agenda (nome do remetente/convidado)
-  const isFullNameSide = (r: Row) => r.source === 'linkedin' || fromInvite(r)
+  const isFullNameSide = (r: Row) => r.source === 'linkedin' || r.source === 'messenger' || fromInvite(r)
   const linkedin = rows.filter((r) => !r.is_self && isFullNameSide(r)).map((r) => ({ r, tokens: nameTokens(r.display_name), company: nameTokens(r.company) })).filter((x) => x.tokens.length)
   const byFirst = new Map<string, typeof linkedin>()
   for (const l of linkedin) {
@@ -252,7 +256,7 @@ export function linkPeople(db: DB): LinkResult {
     }
     return null
   }
-  const pros = rows.filter((r) => !r.is_self && (r.source === 'linkedin' || ((r.source === 'google' || r.source === 'granola') && emailsOf.has(r.id))))
+  const pros = rows.filter((r) => !r.is_self && (r.source === 'linkedin' || (['google', 'granola', 'macmail', 'maccal'].includes(r.source) && emailsOf.has(r.id))))
     .map((r) => ({ r, tokens: nameTokens(r.display_name), marks: companyMarks(r) })).filter((x) => x.tokens.length >= 2 && x.marks.length)
   const prosByFirst = new Map<string, typeof pros>()
   for (const x of pros) { const k = x.tokens[0].slice(0, 3); prosByFirst.set(k, [...(prosByFirst.get(k) ?? []), x]) }

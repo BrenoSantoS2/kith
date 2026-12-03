@@ -34,13 +34,17 @@ function namer(db: DB) {
 const SELECT = `SELECT min(i.id) id, i.thread_id, i.timestamp ts, i.direction, i.contact_id, m.body FROM interaction i JOIN message_text m ON m.interaction_id = i.id`
 const DEDUP = `GROUP BY i.thread_id, i.timestamp, m.body`
 
-const APP: Record<string, string> = { whatsapp: 'WhatsApp', instagram: 'Instagram' }
+/** Fontes que têm conversa com texto (privadas e grupos), e o nome de cada app. */
+const APP: Record<string, string> = { whatsapp: 'WhatsApp', instagram: 'Instagram', imessage: 'iMessage', telegram: 'Telegram', messenger: 'Messenger' }
+const CHAT_SOURCES = Object.keys(APP).map((s) => `'${s}'`).join(', ')
 
 /** "privado no WhatsApp com X" / "grupo “Y” no Instagram (N pessoas)". */
 function chatLabel(db: DB, id: number): string {
   const t = db.prepare(`SELECT source, title, is_group, member_count FROM thread WHERE id = ?`).get(id) as { source: string; title: string | null; is_group: number; member_count: number | null }
   const app = APP[t.source] ?? t.source
-  return t.is_group ? `grupo “${t.title ?? '?'}” no ${app} (${t.member_count ?? '?'} pessoas)` : `privado no ${app} com ${t.title ?? '?'}`
+  // privada sem título (iMessage não tem nome): o nome da pessoa, nunca o telefone
+  const title = t.title ?? (t.is_group ? null : db.prepare(`SELECT c.display_name FROM thread_member tm JOIN contact_stats s ON s.contact_id = tm.contact_id JOIN contact c ON c.id = COALESCE(s.person_id, s.contact_id) WHERE tm.thread_id = ? AND c.display_name IS NOT NULL LIMIT 1`).pluck().get(id) as string | undefined)
+  return t.is_group ? `grupo “${title ?? '?'}” no ${app} (${t.member_count ?? '?'} pessoas)` : `privado no ${app} com ${title ?? '?'}`
 }
 
 /** Termos do usuário → consulta FTS5 segura (cada termo entre aspas, prefixo com *). */
@@ -95,9 +99,9 @@ export function searchMessages(db: DB, input: { query: string; person_id?: numbe
 export function readConversation(db: DB, input: { person_id?: number; chat?: string; before?: string; limit?: number }) {
   let threads: number[] = []
   if (input.person_id != null) {
-    threads = db.prepare(`SELECT DISTINCT tm.thread_id FROM thread_member tm JOIN thread t ON t.id = tm.thread_id AND t.is_group = 0 AND t.source IN ('whatsapp', 'instagram') WHERE tm.contact_id IN (SELECT value FROM json_each(?))`).pluck().all(JSON.stringify(recordsOf(db, input.person_id))) as number[]
+    threads = db.prepare(`SELECT DISTINCT tm.thread_id FROM thread_member tm JOIN thread t ON t.id = tm.thread_id AND t.is_group = 0 AND t.source IN (${CHAT_SOURCES}) WHERE tm.contact_id IN (SELECT value FROM json_each(?))`).pluck().all(JSON.stringify(recordsOf(db, input.person_id))) as number[]
   } else if (input.chat) {
-    const t = db.prepare(`SELECT id FROM thread WHERE source IN ('whatsapp', 'instagram') AND kith_fold(title) LIKE ? ORDER BY (SELECT count(*) FROM interaction WHERE thread_id = thread.id) DESC LIMIT 1`).pluck().get(`%${input.chat.toLowerCase()}%`) as number | undefined
+    const t = db.prepare(`SELECT id FROM thread WHERE source IN (${CHAT_SOURCES}) AND kith_fold(title) LIKE ? ORDER BY (SELECT count(*) FROM interaction WHERE thread_id = thread.id) DESC LIMIT 1`).pluck().get(`%${input.chat.toLowerCase()}%`) as number | undefined
     if (t) threads = [t]
   }
   if (!threads.length) return { error: input.person_id != null ? 'sem conversa no WhatsApp nem no Instagram com essa pessoa' : `nenhuma conversa “${input.chat}”` }

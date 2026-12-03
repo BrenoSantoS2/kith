@@ -3,7 +3,7 @@ import type { DB } from '../db'
 // Todas as conexões que você tem com uma pessoa (unificada), canal por canal, com o link pra
 // abrir a pessoa naquela plataforma. Só metadados: contagens, datas, cargo; nunca conteúdo.
 
-export type ChannelKind = 'whatsapp' | 'linkedin' | 'instagram' | 'gmail' | 'calendar' | 'granola' | 'contacts'
+export type ChannelKind = 'whatsapp' | 'imessage' | 'telegram' | 'messenger' | 'calls' | 'linkedin' | 'instagram' | 'gmail' | 'macmail' | 'calendar' | 'maccal' | 'granola' | 'contacts'
 
 export type Channel = {
   kind: ChannelKind
@@ -95,6 +95,34 @@ export function loadChannels(db: DB, contactId: number): Channel[] {
         link: { href: `https://calendar.google.com/calendar/r/search?q=${encodeURIComponent(emails[0] ?? m.source_id)}`, label: 'ver na agenda' },
       })
       if (x.origin === 'contacts') out.push(contactsCard(m, 'Contatos do Google', 'google.svg', phones, emails))
+    } else if (m.source === 'telegram' || m.source === 'messenger') {
+      const a = agg(`contact_id = ?`, m.id)
+      const direct = agg(`contact_id = ? AND thread_id IN (SELECT id FROM thread WHERE is_group = 0)`, m.id)
+      const groups = db.prepare(`SELECT count(*) FROM thread_member tm JOIN thread t ON t.id = tm.thread_id AND t.is_group = 1 WHERE tm.contact_id = ? AND tm.active = 1`).pluck().get(m.id) as number
+      const tg = m.source === 'telegram'
+      if (a.n || groups || x.facebook_friend) out.push({
+        kind: m.source, label: tg ? 'Telegram' : 'Messenger', logo: tg ? 'telegram.svg' : 'messenger.svg', contactId: m.id, last: a.last,
+        weight: a.n + direct.out * 3 + groups + (x.facebook_friend ? 2 : 0),
+        summary: [direct.n ? plural(direct.n, 'mensagem direta', 'mensagens diretas') : null, groups ? plural(groups, 'grupo em comum', 'grupos em comum') : null].filter(Boolean).join(' · ') || (x.facebook_friend ? 'amigos no Facebook' : `no seu ${tg ? 'Telegram' : 'Messenger'}`),
+        details: [a.last ? `última ${fmtDate(a.last)}` : null].filter(Boolean) as string[],
+        link: tg && /^user\d+$/.test(m.source_id) ? { href: `tg://user?id=${m.source_id.slice(4)}`, label: 'abrir no Telegram' } : null,
+      })
+    } else if (m.source === 'macmail') {
+      const a = agg(`contact_id = ?`, m.id)
+      if (a.n) out.push({
+        kind: 'macmail', label: 'Mail', logo: 'mail.svg', contactId: m.id, last: a.last, weight: a.n + a.out * 2,
+        summary: `${plural(a.n, 'email', 'emails')}${a.out ? ` · ${a.out.toLocaleString('pt-BR')} seus` : ''}`,
+        details: [a.last ? `último ${fmtDate(a.last)}` : null, m.source_id].filter(Boolean) as string[],
+        link: { href: `mailto:${m.source_id}`, label: 'mandar email' },
+      })
+    } else if (m.source === 'maccal') {
+      const a = agg(`contact_id = ?`, m.id)
+      if (a.n) out.push({
+        kind: 'maccal', label: 'Agenda do Mac', logo: 'calendar.svg', contactId: m.id, last: a.last, weight: a.n * 6,
+        summary: plural(a.n, 'reunião', 'reuniões'),
+        details: [a.last ? `última ${fmtDate(a.last)}` : null].filter(Boolean) as string[],
+        link: null,
+      })
     } else if (m.source === 'granola') {
       const a = agg(`contact_id = ?`, m.id)
       const lastMeeting = x.last_meeting as { title?: string | null; url?: string | null } | undefined
@@ -108,7 +136,41 @@ export function loadChannels(db: DB, contactId: number): Channel[] {
       out.push(x.origin === 'instagram_sync' ? contactsCard(m, 'Agenda do celular (via Instagram)', 'contacts.svg', phones, emails) : contactsCard(m, 'Contatos do iPhone', 'apple.svg', phones, emails))
     }
   }
+  out.push(...appleChannels(db, members, agg))
   return out.sort((a, b) => b.weight - a.weight)
+}
+
+/** iMessage e ligações: a pessoa pode ter vários registros (telefone e email da Apple); vira um card de cada. */
+function appleChannels(db: DB, members: Member[], agg: (where: string, ...args: unknown[]) => Agg): Channel[] {
+  const out: Channel[] = []
+  const im = members.filter((m) => m.source === 'imessage')
+  if (im.length) {
+    const ids = JSON.stringify(im.map((m) => m.id))
+    const inRecs = `contact_id IN (SELECT value FROM json_each(?))`
+    const all = agg(inRecs, ids)
+    const direct = agg(`${inRecs} AND thread_id IN (SELECT id FROM thread WHERE is_group = 0)`, ids)
+    const groups = db.prepare(`SELECT count(DISTINCT tm.thread_id) FROM thread_member tm JOIN thread t ON t.id = tm.thread_id AND t.is_group = 1 WHERE tm.contact_id IN (SELECT value FROM json_each(?)) AND tm.active = 1`).pluck().get(ids) as number
+    if (all.n || groups) out.push({
+      kind: 'imessage', label: 'iMessage', logo: 'imessage.svg', contactId: im[0].id, last: all.last, weight: all.n + direct.out * 3 + groups,
+      summary: [direct.n ? plural(direct.n, 'mensagem direta', 'mensagens diretas') : null, groups ? plural(groups, 'grupo em comum', 'grupos em comum') : null].filter(Boolean).join(' · ') || 'no seu iMessage',
+      details: [all.last ? `última ${fmtDate(all.last)}` : null].filter(Boolean) as string[],
+      link: { href: `sms:${im[0].source_id}`, label: 'abrir no Mensagens' },
+    })
+  }
+  const calls = members.filter((m) => m.source === 'calls')
+  if (calls.length) {
+    const ids = JSON.stringify(calls.map((m) => m.id))
+    const talked = agg(`contact_id IN (SELECT value FROM json_each(?)) AND ext_id LIKE 'call:%'`, ids)
+    const missed = agg(`contact_id IN (SELECT value FROM json_each(?)) AND ext_id LIKE 'missed:%'`, ids)
+    const phone = calls.find((m) => !m.source_id.includes('@'))?.source_id
+    if (talked.n || missed.n) out.push({
+      kind: 'calls', label: 'Ligações', logo: 'phone.svg', contactId: calls[0].id, last: talked.last ?? missed.last, weight: talked.n * 6 + missed.n,
+      summary: [talked.n ? plural(talked.n, 'ligação', 'ligações') : 'nenhuma ligação atendida', missed.n ? `${missed.n.toLocaleString('pt-BR')} sem resposta` : null].filter(Boolean).join(' · '),
+      details: [talked.last ? `última ${fmtDate(talked.last)}` : null, talked.out ? `${talked.out.toLocaleString('pt-BR')} feitas por você` : null].filter(Boolean) as string[],
+      link: phone ? { href: `tel:${phone}`, label: 'ligar' } : null,
+    })
+  }
+  return out
 }
 
 function contactsCard(m: Member, label: string, logo: string, phones: string[], emails: string[]): Channel {

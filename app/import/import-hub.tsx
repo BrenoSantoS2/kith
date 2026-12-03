@@ -14,28 +14,58 @@ export type HubItem = { source: Source; count: number; last: Last; conn?: Conn }
 type State = 'off' | 'on' | 'warn' | 'failed' | 'soon'
 type Pt = { x: number; y: number }
 
-const W = 1000, H = 580
-const CENTER: Pt = { x: 500, y: 290 }
-const JUNCTION: Pt = { x: 735, y: 140 } // onde os dois fios do LinkedIn viram um
-// o ícone do Kith (72×72 unidades, centrado em CENTER): os fios entram no meio do lado esquerdo e do direito
+// Coordenadas: x em unidades de uma largura de 1000 (acompanha a largura da tela); y em pixels. O espaço vertical é
+// fixo em pixels, então com mais fontes o palco cresce pra baixo e nada se sobrepõe.
+const W = 1000
+/** Ordem das cabeças: conversas primeiro, depois trabalho (email, agenda, reuniões). A primeira metade vai pra
+ *  esquerda e a segunda pra direita, então os dois lados ficam com o mesmo tanto. */
+const ORDER = ['whatsapp', 'imessage', 'instagram', 'telegram', 'messenger', 'calls', 'vcard', 'google', 'macmail', 'maccal', 'outlook', 'linkedin', 'linkedin-login', 'granola', 'fireflies', 'fathom']
+// uma coluna em arco de cada lado: as cabeças do meio recuam (ARC) e as das pontas vêm pra frente, então duas
+// vizinhas nunca ficam alinhadas e o fio de cada uma sai sempre do lado de dentro da vizinha. Com o mesmo formato
+// de curva em todos, os fios só se encontram no Kith: nenhum cruza outro nem passa por trás de uma cabeça
+// (conferido em larguras de 700 a 1400px, com até 8 cabeças por lado)
+const COLUMN = { left: 150, right: 850 }
+const ARC = 70 // quanto a cabeça do meio da coluna recua (unidades da largura de 1000)
+const ROW = 124 // pixels entre duas cabeças vizinhas
+// o ícone do Kith (72 unidades de largura, centrado em center): os fios entram no meio do lado esquerdo e do direito
 const HALF = 36
-const IN_L: Pt = { x: CENTER.x - HALF, y: CENTER.y }
-const IN_R: Pt = { x: CENTER.x + HALF, y: CENTER.y }
-const entry = (p: Pt) => (p.x < CENTER.x ? IN_L : IN_R)
-// posição de cada cabeça (unidades do viewBox 1000×580)
-const POS: Record<string, Pt> = {
-  whatsapp: { x: 130, y: 90 },
-  instagram: { x: 130, y: 290 },
-  vcard: { x: 130, y: 490 },
-  linkedin: { x: 870, y: 70 },
-  'linkedin-login': { x: 870, y: 205 },
-  google: { x: 870, y: 340 },
-  granola: { x: 870, y: 475 },
+
+/** Divide ao meio; o par do LinkedIn (arquivo + login) fica sempre do mesmo lado. */
+function split(keys: string[]): [string[], string[]] {
+  let cut = Math.ceil(keys.length / 2)
+  if (keys[cut - 1] === 'linkedin' && keys[cut] === 'linkedin-login') cut -= 1
+  return [keys.slice(0, cut), keys.slice(cut)]
 }
+
+type Layout = { H: number; pos: Record<string, Pt>; center: Pt; junction: Pt; liMain: Route | null }
+function layout(keys: string[]): Layout {
+  const [left, right] = split(keys)
+  const rows = Math.max(left.length, right.length, 3)
+  const H = Math.max(470, (rows - 1) * ROW + 190)
+  const center = { x: 500, y: H / 2 - 16 } // um pouco pra cima: os rótulos ficam pendurados embaixo
+  const pos: Record<string, Pt> = {}
+  const place = (col: string[], x: number) => {
+    const half = ((col.length - 1) * ROW) / 2
+    col.forEach((k, i) => {
+      const y = center.y - half + i * ROW
+      const f = half ? (y - center.y) / half : 0 // -1 em cima, 0 no meio, 1 embaixo
+      const back = ARC * (1 - f * f)
+      pos[k] = { x: x < center.x ? x - back : x + back, y }
+    })
+  }
+  place(left, COLUMN.left)
+  place(right, COLUMN.right)
+  // onde os dois fios do LinkedIn viram um: em cima do S que sairia do meio do par, entre a coluna e o Kith
+  const li = pos.linkedin, login = pos['linkedin-login']
+  if (!li || !login) return { H, pos, center, junction: center, liMain: null }
+  const mid = { x: (li.x + login.x) / 2, y: (li.y + login.y) / 2 }
+  const { start, path } = tailOf(mid, entryOf(mid, center), li.x > center.x ? 735 : 265)
+  return { H, pos, center, junction: start, liMain: path }
+}
+const entryOf = (p: Pt, c: Pt): Pt => ({ x: p.x < c.x ? c.x - HALF : c.x + HALF, y: c.y })
 
 const stateOf = (last: Last): State => (!last ? 'off' : last.status === 'ok' ? 'on' : last.status === 'failed' ? 'failed' : 'warn')
 const lit = (s: State) => s === 'on' || s === 'warn'
-const curve = (a: Pt, b: Pt) => { const mx = (a.x + b.x) / 2; return `M${a.x} ${a.y} C${mx} ${a.y} ${mx} ${b.y} ${b.x} ${b.y}` }
 
 // ── fluxo (portado do joinlet: apps/web/src/diagram/edges/flowPulse.ts) ──────────────────────────
 // Cada pulso é um cometa: traços cada vez mais curtos que terminam na mesma ponta, cada um fraco, então
@@ -46,13 +76,12 @@ const PULSE_PERIOD = 1.6 // um pulso sai a cada tantos segundos
 const PULSE_BAR = 18 // tamanho da "cabeça"
 const PULSE_TRAIL = 2.5 // a cauda tem tantas vezes a cabeça
 const PULSE_LAYERS = 5 // traços que formam o degradê da cauda
-/** Comprimento da curva usada por `curve` (cúbica com controles no meio), por amostragem. */
-function curveLength(a: Pt, b: Pt, steps = 48) {
-  const mx = (a.x + b.x) / 2
+/** Comprimento de uma cúbica, por amostragem (os pulsos andam na mesma velocidade em todo fio). */
+function cubicLength(a: Pt, c1: Pt, c2: Pt, b: Pt, steps = 48) {
   const at = (t: number, p0: number, p1: number, p2: number, p3: number) => { const u = 1 - t; return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3 }
   let len = 0, px = a.x, py = a.y
   for (let i = 1; i <= steps; i++) {
-    const t = i / steps, x = at(t, a.x, mx, mx, b.x), y = at(t, a.y, a.y, b.y, b.y)
+    const t = i / steps, x = at(t, a.x, c1.x, c2.x, b.x), y = at(t, a.y, c1.y, c2.y, b.y)
     len += Math.hypot(x - px, y - py); px = x; py = y
   }
   return len
@@ -74,8 +103,35 @@ function pulses(length: number): Pulse[] {
 const compact = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 })
 const STATE_LABEL: Record<State, string> = { off: 'desligado', on: 'ativo', warn: 'com erros', failed: 'falhou', soon: 'em breve' }
 
-function Wire({ id, d, from, to, color, state }: { id: string; d: string; from: Pt; to: Pt; color: string; state: State }) {
+type Route = { d: string; length: number }
+const pathOf = (a: Pt, c1: Pt, c2: Pt, b: Pt): Route => ({ d: `M${a.x} ${a.y} C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${b.x} ${b.y}`, length: cubicLength(a, c1, c2, b) })
+/** Fio de uma cabeça até o Kith (ou até a junção do LinkedIn): um S com os dois pontos de controle no meio do caminho. */
+function route(a: Pt, b: Pt): Route {
+  const mx = (a.x + b.x) / 2
+  return pathOf(a, { x: mx, y: a.y }, { x: mx, y: b.y }, b)
+}
+/**
+ * Da junção do LinkedIn até o Kith: o pedaço final do S que sairia do meio do par (a), a partir do x da junção.
+ * Assim esse fio é da mesma família dos outros e não cruza nenhum (um S próprio, mais curto, cruzaria).
+ */
+function tailOf(a: Pt, b: Pt, x: number): { start: Pt; path: Route } {
+  const mx = (a.x + b.x) / 2
+  const c1 = { x: mx, y: a.y }, c2 = { x: mx, y: b.y }
+  // t em que a curva passa nesse x (busca binária: x anda sempre no mesmo sentido)
+  const xAt = (t: number) => { const u = 1 - t; return u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x }
+  let lo = 0, hi = 1
+  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if ((xAt(m) - x) * (b.x - a.x) < 0) lo = m; else hi = m }
+  // de Casteljau: o pedaço de t até 1 é outra cúbica
+  const t = lo, lerp = (p: Pt, q: Pt): Pt => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t })
+  const p01 = lerp(a, c1), p12 = lerp(c1, c2), p23 = lerp(c2, b)
+  const q1 = lerp(p01, p12), q2 = lerp(p12, p23)
+  const start = lerp(q1, q2)
+  return { start, path: pathOf(start, q2, p23, b) }
+}
+
+function Wire({ id, from, to, color, state, path }: { id: string; from: Pt; to: Pt; color: string; state: State; path?: Route }) {
   const on = lit(state)
+  const { d, length } = path ?? route(from, to)
   return (
     <g className="kh-wire" data-on={on || undefined}>
       <defs>
@@ -87,7 +143,7 @@ function Wire({ id, d, from, to, color, state }: { id: string; d: string; from: 
       {/* trilho: tracejado e apagado quando desligado; aceso (fraco) quando ativo */}
       <path d={d} className="kh-wire__rail" style={on ? { stroke: `url(#kh-g-${id})` } : undefined} />
       {/* o fluxo: cometas com o degradê correndo da fonte até o Kith */}
-      {on && <g className="kh-pulses">{pulses(curveLength(from, to)).map((p, i) => (
+      {on && <g className="kh-pulses">{pulses(length).map((p, i) => (
         <path key={i} d={d} className="kh-pulse" stroke={`url(#kh-g-${id})`} strokeDasharray={p.dasharray}
           style={{ strokeOpacity: p.opacity, ['--from' as string]: `${p.from}px`, ['--to' as string]: `${p.to}px`, ['--dur' as string]: `${p.dur}s`, ['--delay' as string]: `-${p.delay}s` }} />
       ))}</g>}
@@ -95,14 +151,13 @@ function Wire({ id, d, from, to, color, state }: { id: string; d: string; from: 
   )
 }
 
-function Node({ id, item, logo, label, sub, state, brand, badge, selected, onSelect }: {
-  id: string; item?: HubItem; logo: string; label: string; sub: string; state: State; brand: string
+function Node({ id, at, item, logo, label, sub, state, brand, badge, selected, onSelect }: {
+  id: string; at: Pt; item?: HubItem; logo: string; label: string; sub: string; state: State; brand: string
   badge?: React.ReactNode; selected: boolean; onSelect: (id: string) => void
 }) {
-  const p = POS[id]
   return (
     <button type="button" className="kh-node" data-state={state} data-selected={selected || undefined} aria-pressed={selected}
-      style={{ left: `${(p.x / W) * 100}%`, top: `${(p.y / H) * 100}%`, ['--brand' as string]: brand }}
+      style={{ left: `${(at.x / W) * 100}%`, top: `${at.y}px`, ['--brand' as string]: brand }}
       onClick={() => onSelect(id)} title={item?.source.hint}>
       <span className="kh-node__tile">
         <img src={`/logos/${logo}`} alt="" />
@@ -124,7 +179,8 @@ export default function ImportHub({ items }: { items: HubItem[] }) {
     return () => { window.removeEventListener('dragover', guard); window.removeEventListener('drop', guard) }
   }, [])
 
-  const heads = ['whatsapp', 'instagram', 'vcard', 'linkedin', 'google', 'granola'].filter((k) => by[k])
+  const heads = ORDER.filter((k) => by[k])
+  const { H, pos, center, junction, liMain } = layout(ORDER.filter((k) => by[k] || (k === 'linkedin-login' && by.linkedin)))
   const stateFor = (k: string): State => (k === 'linkedin-login' ? 'soon' : stateOf(by[k]?.last ?? null))
   const subFor = (k: string) => {
     const st = stateFor(k)
@@ -137,22 +193,24 @@ export default function ImportHub({ items }: { items: HubItem[] }) {
 
   return (
     <div className="kh">
-      <div className="kh-stage">
+      <div className="kh-stage" style={{ height: H }}>
         <svg className="kh-wires" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden>
           {heads.filter((k) => k !== 'linkedin').map((k) => (
-            <Wire key={k} id={k} d={curve(POS[k], entry(POS[k]))} from={POS[k]} to={entry(POS[k])} color={by[k].source.brand} state={stateFor(k)} />
+            <Wire key={k} id={k} from={pos[k]} to={entryOf(pos[k], center)} color={by[k].source.brand} state={stateFor(k)} />
           ))}
           {by.linkedin && <>
-            <Wire id="li-zip" d={curve(POS.linkedin, JUNCTION)} from={POS.linkedin} to={JUNCTION} color={by.linkedin.source.brand} state={stateFor('linkedin')} />
-            <Wire id="li-login" d={curve(POS['linkedin-login'], JUNCTION)} from={POS['linkedin-login']} to={JUNCTION} color={by.linkedin.source.brand} state="soon" />
-            <Wire id="li-main" d={curve(JUNCTION, IN_R)} from={JUNCTION} to={IN_R} color={by.linkedin.source.brand} state={linkedinState} />
-            <circle className="kh-junction" data-on={lit(linkedinState) || undefined} cx={JUNCTION.x} cy={JUNCTION.y} r={5} style={{ ['--brand' as string]: by.linkedin.source.brand }} />
+            <Wire id="li-zip" from={pos.linkedin} to={junction} color={by.linkedin.source.brand} state={stateFor('linkedin')} />
+            <Wire id="li-login" from={pos['linkedin-login']} to={junction} color={by.linkedin.source.brand} state="soon" />
+            <Wire id="li-main" from={junction} to={entryOf(junction, center)} path={liMain ?? undefined} color={by.linkedin.source.brand} state={linkedinState} />
           </>}
         </svg>
+        {/* a junção do LinkedIn fica fora do SVG (que estica na horizontal): um ponto redondo em qualquer largura */}
+        {by.linkedin && <span className="kh-junction" data-on={lit(linkedinState) || undefined}
+          style={{ left: `${(junction.x / W) * 100}%`, top: `${junction.y}px`, ['--brand' as string]: by.linkedin.source.brand }} />}
 
-        {/* o ícone fica exatamente em CENTER (o rótulo vai pendurado embaixo, fora da conta do centro) */}
+        {/* o ícone fica exatamente em center (o rótulo vai pendurado embaixo, fora da conta do centro) */}
         <div className="kh-center" data-on={connected > 0 || undefined}
-          style={{ left: `${(CENTER.x / W) * 100}%`, top: `${(CENTER.y / H) * 100}%`, width: `${((HALF * 2) / W) * 100}%` }}>
+          style={{ left: `${(center.x / W) * 100}%`, top: `${center.y}px`, width: `${((HALF * 2) / W) * 100}%` }}>
           <span className="kh-center__tile"><KithMark size={32} /></span>
           <span className="kh-center__caption">
             <span className="kh-center__label">Kith</span>
@@ -161,13 +219,13 @@ export default function ImportHub({ items }: { items: HubItem[] }) {
         </div>
 
         {heads.filter((k) => k !== 'linkedin').map((k) => (
-          <Node key={k} id={k} item={by[k]} logo={by[k].source.logo} label={by[k].source.label} sub={subFor(k)} state={stateFor(k)}
+          <Node key={k} id={k} at={pos[k]} item={by[k]} logo={by[k].source.logo} label={by[k].source.label} sub={subFor(k)} state={stateFor(k)}
             brand={by[k].source.brand} selected={selected === k} onSelect={setSelected} />
         ))}
         {by.linkedin && <>
-          <Node id="linkedin" item={by.linkedin} logo={by.linkedin.source.logo} label="LinkedIn · arquivo" sub={subFor('linkedin')} state={stateFor('linkedin')}
+          <Node id="linkedin" at={pos.linkedin} item={by.linkedin} logo={by.linkedin.source.logo} label="LinkedIn · arquivo" sub={subFor('linkedin')} state={stateFor('linkedin')}
             brand={by.linkedin.source.brand} badge={<FileArchive size={11} strokeWidth={2.4} />} selected={selected === 'linkedin'} onSelect={setSelected} />
-          <Node id="linkedin-login" logo={by.linkedin.source.logo} label="LinkedIn · login" sub={subFor('linkedin-login')} state="soon"
+          <Node id="linkedin-login" at={pos['linkedin-login']} logo={by.linkedin.source.logo} label="LinkedIn · login" sub={subFor('linkedin-login')} state="soon"
             brand={by.linkedin.source.brand} badge={<LogIn size={11} strokeWidth={2.4} />} selected={selected === 'linkedin-login'} onSelect={setSelected} />
         </>}
       </div>

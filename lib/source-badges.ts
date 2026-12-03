@@ -7,6 +7,12 @@ const BY_SOURCE: Record<string, SourceBadge> = {
   instagram: { key: 'instagram', label: 'Instagram', logo: 'instagram.svg' },
   vcard: { key: 'vcard', label: 'Contatos do iPhone', logo: 'apple.svg' },
   granola: { key: 'granola', label: 'Granola', logo: 'granola.png' },
+  imessage: { key: 'imessage', label: 'iMessage', logo: 'imessage.svg' },
+  calls: { key: 'calls', label: 'Ligações', logo: 'phone.svg' },
+  telegram: { key: 'telegram', label: 'Telegram', logo: 'telegram.svg' },
+  messenger: { key: 'messenger', label: 'Messenger', logo: 'messenger.svg' },
+  macmail: { key: 'macmail', label: 'Mail do Mac', logo: 'mail.svg' },
+  maccal: { key: 'maccal', label: 'Agenda do Mac', logo: 'calendar.svg' },
   agenda: { key: 'agenda', label: 'Agenda do celular', logo: 'contacts.svg' },
 }
 const GOOGLE: Record<string, SourceBadge> = {

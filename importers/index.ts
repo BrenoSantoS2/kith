@@ -2,6 +2,12 @@ import path from 'node:path'
 import { DATA_DIR, refreshStats, type DB } from '../db'
 import { importGoogle } from './google'
 import { importGranola } from './granola'
+import { importImessage } from './imessage'
+import { importCalls } from './calls'
+import { importTelegram } from './telegram'
+import { importMessenger } from './messenger'
+import { importMacMail } from './macmail'
+import { importMacCalendar } from './maccal'
 import { importInstagram } from './instagram'
 import { importLinkedin } from './linkedin'
 import { Store, type ImportOptions, type ImportResult } from './shared/store'
@@ -15,6 +21,12 @@ export const IMPORTERS = {
   vcard: importVcard,
   google: importGoogle,
   granola: importGranola,
+  imessage: importImessage,
+  calls: importCalls,
+  telegram: importTelegram,
+  messenger: importMessenger,
+  macmail: importMacMail,
+  maccal: importMacCalendar,
 } as const
 
 export type Source = keyof typeof IMPORTERS

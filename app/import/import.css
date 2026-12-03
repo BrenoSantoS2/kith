@@ -127,13 +127,12 @@
 .kh-stage {
   position: relative;
   width: 100%; max-width: 1080px; margin: 0 auto;
-  aspect-ratio: 1000 / 580;
   margin-bottom: 36px; /* espaço pros rótulos das cabeças de baixo */
 }
 .kh-wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 
 /* fio desligado: tracejado, fino e parado */
-.kh-wire__rail { fill: none; stroke: var(--color-border-strong); stroke-width: 1.5; stroke-dasharray: 3 6; stroke-linecap: round; }
+.kh-wire__rail { fill: none; stroke: var(--color-border-strong); stroke-width: 1.5; stroke-dasharray: 3 6; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 /* fio ativo: trilho aceso fraco + pulsos do degradê correndo até o Kith */
 /* fio ativo: pintado inteiro no degradê do fluxo; os cometas só passam por cima, discretos */
 .kh-wire[data-on] .kh-wire__rail { stroke-width: 2; stroke-dasharray: none; opacity: .75; }
@@ -141,14 +140,17 @@
 .kh-pulses { opacity: .6; mix-blend-mode: screen; } /* brilho leve sobre o fio já pintado */
 :root:not([data-theme='dark']) .kh-pulses { mix-blend-mode: normal; }
 .kh-pulse {
-  fill: none; stroke-width: 2; stroke-linecap: butt; /* da largura do fio, como no joinlet */
+  fill: none; stroke-width: 2; stroke-linecap: butt; vector-effect: non-scaling-stroke; /* da largura do fio, como no joinlet */
   animation: kh-pulse var(--dur, 4.8s) linear infinite;
   animation-delay: var(--delay, 0s);
 }
 @keyframes kh-pulse { from { stroke-dashoffset: var(--from); } to { stroke-dashoffset: var(--to); } }
 
-.kh-junction { fill: var(--color-stone-100); stroke: var(--color-border-strong); stroke-width: 1.5; }
-.kh-junction[data-on] { fill: var(--brand); stroke: color-mix(in srgb, var(--brand) 40%, transparent); stroke-width: 5; }
+.kh-junction {
+  position: absolute; z-index: 1; width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%, -50%);
+  background: var(--color-stone-100); box-shadow: 0 0 0 1.5px var(--color-border-strong);
+}
+.kh-junction[data-on] { background: var(--brand); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 40%, transparent); }
 
 /* o Kith no meio: o ícone centrado no ponto CENTER, do tamanho que os fios esperam (72 unidades) */
 .kh-center { position: absolute; z-index: 2; aspect-ratio: 1; transform: translate(-50%, -50%); }
