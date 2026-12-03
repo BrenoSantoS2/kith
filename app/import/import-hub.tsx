@@ -1,66 +1,102 @@
 'use client'
-import { FileArchive, LogIn, X } from 'lucide-react'
+import { ArrowRight, FileArchive, LogIn, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { KithMark } from '../kith-mark'
 import ImportCard, { type Conn, type Last, type Source } from './import-card'
 
-// Tela de importar: o Kith no meio e um fio até cada fonte. Fonte ativa = fio aceso com um degradê
-// correndo da fonte até o Kith; desligada = fio tracejado e parado. O LinkedIn tem duas "cabeças"
-// (arquivo exportado e login no app) cujos fios se juntam num só antes de chegar no Kith.
-// Clicar numa fonte abre o card dela num modal.
+// Tela de importar: o Kith no meio e as fontes em grupos (conversas, telefone, redes, agenda e email, reuniões).
+// Cada fonte tem um fio até o nó do grupo dela, e cada grupo um fio até o Kith. Fonte ativa = fio aceso com um
+// degradê correndo até o Kith; desligada = fio tracejado e parado. Clicar numa fonte abre o card dela num modal.
 
 export type HubItem = { source: Source; count: number; last: Last; conn?: Conn }
 type State = 'off' | 'on' | 'warn' | 'failed' | 'soon'
 type Pt = { x: number; y: number }
 
-// Coordenadas: x em unidades de uma largura de 1000 (acompanha a largura da tela); y em pixels. O espaço vertical é
-// fixo em pixels, então com mais fontes o palco cresce pra baixo e nada se sobrepõe.
+type Group = { key: string; label: string; color: string; heads: string[] }
+/** Os grupos, nesta ordem (os primeiros à esquerda); cada um com as suas fontes de cima pra baixo. */
+const GROUPS: Group[] = [
+  { key: 'conversas', label: 'Conversas', color: '#25D366', heads: ['whatsapp', 'imessage', 'telegram', 'messenger'] },
+  { key: 'telefone', label: 'Telefone', color: '#8E8E93', heads: ['calls', 'vcard'] },
+  { key: 'redes', label: 'Redes', color: '#0A66C2', heads: ['linkedin', 'linkedin-login', 'instagram'] },
+  { key: 'agenda', label: 'Agenda e email', color: '#5B8DEF', heads: ['google', 'outlook', 'maccal', 'macmail'] },
+  { key: 'reunioes', label: 'Reuniões', color: '#9DB03A', heads: ['granola', 'fireflies', 'fathom'] },
+]
+
+// Coordenadas: x em unidades de uma largura de 1000 (acompanha a largura da tela); y em pixels (o palco cresce pra
+// baixo com mais fontes). As fontes ficam numa coluna de cada lado, os nós dos grupos numa coluna mais pra dentro e
+// o Kith no meio: os fios de uma fonte só vão até o nó do grupo dela, e os dos grupos só até o Kith. Assim nenhum fio
+// cruza outro nem passa por trás de uma fonte.
 const W = 1000
-/** Ordem das cabeças: conversas primeiro, depois trabalho (email, agenda, reuniões). A primeira metade vai pra
- *  esquerda e a segunda pra direita, então os dois lados ficam com o mesmo tanto. */
-const ORDER = ['whatsapp', 'imessage', 'instagram', 'telegram', 'messenger', 'calls', 'vcard', 'google', 'macmail', 'maccal', 'outlook', 'linkedin', 'linkedin-login', 'granola', 'fireflies', 'fathom']
-// uma coluna em arco de cada lado: as cabeças do meio recuam (ARC) e as das pontas vêm pra frente, então duas
-// vizinhas nunca ficam alinhadas e o fio de cada uma sai sempre do lado de dentro da vizinha. Com o mesmo formato
-// de curva em todos, os fios só se encontram no Kith: nenhum cruza outro nem passa por trás de uma cabeça
-// (conferido em larguras de 700 a 1400px, com até 8 cabeças por lado)
-const COLUMN = { left: 150, right: 850 }
-const ARC = 70 // quanto a cabeça do meio da coluna recua (unidades da largura de 1000)
-const ROW = 124 // pixels entre duas cabeças vizinhas
+const COLUMN = { left: 120, right: 880 } // as fontes
+const HUB = { left: 330, right: 670 } // os nós dos grupos
+const ROW = 128 // pixels entre duas fontes do mesmo grupo (o rótulo de uma não encosta na de baixo)
+const GAP = 36 // pixels a mais entre um grupo e o seguinte
 // o ícone do Kith (72 unidades de largura, centrado em center): os fios entram no meio do lado esquerdo e do direito
 const HALF = 36
 
-/** Divide ao meio; o par do LinkedIn (arquivo + login) fica sempre do mesmo lado. */
-function split(keys: string[]): [string[], string[]] {
-  let cut = Math.ceil(keys.length / 2)
-  if (keys[cut - 1] === 'linkedin' && keys[cut] === 'linkedin-login') cut -= 1
-  return [keys.slice(0, cut), keys.slice(cut)]
-}
+/** Fontes que são uma só com duas entradas (o LinkedIn por arquivo e por login): os fios delas se juntam antes do grupo. */
+const PAIRS: [string, string][] = [['linkedin', 'linkedin-login']]
+const JOIN = { left: 250, right: 750 } // x da junção de um par (longe o bastante dos rótulos, mesmo em janela estreita)
+const PAIR_GAP = 16 // pixels a mais depois de um par, pra ele respirar
 
-type Layout = { H: number; pos: Record<string, Pt>; center: Pt; junction: Pt; liMain: Route | null }
-function layout(keys: string[]): Layout {
-  const [left, right] = split(keys)
-  const rows = Math.max(left.length, right.length, 3)
-  const H = Math.max(470, (rows - 1) * ROW + 190)
-  const center = { x: 500, y: H / 2 - 16 } // um pouco pra cima: os rótulos ficam pendurados embaixo
-  const pos: Record<string, Pt> = {}
-  const place = (col: string[], x: number) => {
-    const half = ((col.length - 1) * ROW) / 2
-    col.forEach((k, i) => {
-      const y = center.y - half + i * ROW
-      const f = half ? (y - center.y) / half : 0 // -1 em cima, 0 no meio, 1 embaixo
-      const back = ARC * (1 - f * f)
-      pos[k] = { x: x < center.x ? x - back : x + back, y }
-    })
+type Junction = { heads: [string, string]; at: Pt }
+type Placed = { group: Group; heads: string[]; hub: Pt; junctions: Junction[] }
+type Layout = { H: number; pos: Record<string, Pt>; center: Pt; groups: Placed[] }
+
+/** As fontes de um grupo em blocos: uma fonte sozinha ou um par que se junta. */
+const slotsOf = (heads: string[]) => {
+  const slots: string[][] = []
+  for (const k of heads) {
+    const pair = PAIRS.find(([a, b]) => k === a && heads.includes(b))
+    if (pair) slots.push([...pair])
+    else if (!PAIRS.some(([a, b]) => k === b && heads.includes(a))) slots.push([k])
   }
-  place(left, COLUMN.left)
-  place(right, COLUMN.right)
-  // onde os dois fios do LinkedIn viram um: em cima do S que sairia do meio do par, entre a coluna e o Kith
-  const li = pos.linkedin, login = pos['linkedin-login']
-  if (!li || !login) return { H, pos, center, junction: center, liMain: null }
-  const mid = { x: (li.x + login.x) / 2, y: (li.y + login.y) / 2 }
-  const { start, path } = tailOf(mid, entryOf(mid, center), li.x > center.x ? 735 : 265)
-  return { H, pos, center, junction: start, liMain: path }
+  return slots
+}
+/** Altura de uma pilha de grupos (do centro da primeira fonte ao da última). */
+const groupHeight = (heads: string[]) => slotsOf(heads).reduce((h, slot, i) => h + (slot.length - 1) * ROW + (i ? ROW + (slotsOf(heads)[i - 1].length > 1 ? PAIR_GAP : 0) : 0), 0)
+const stackHeight = (gs: { heads: string[] }[]) => gs.reduce((h, g, i) => h + groupHeight(g.heads) + (i ? ROW + GAP : 0), 0)
+
+function layout(present: (k: string) => boolean): Layout {
+  const groups = GROUPS.map((group) => ({ group, heads: group.heads.filter(present) })).filter((g) => g.heads.length)
+  // reparte os grupos entre os dois lados com a altura mais parecida (cada lado mantém a ordem de GROUPS; no
+  // empate, fica a divisão em que o primeiro grupo vai pra esquerda)
+  let sides: (typeof groups)[] = [groups, []], best = Infinity
+  for (let mask = 0; mask < 1 << groups.length; mask++) {
+    if (!(mask & 1) && groups.length > 1) continue
+    const left = groups.filter((_, i) => mask & (1 << i)), right = groups.filter((_, i) => !(mask & (1 << i)))
+    const d = Math.abs(stackHeight(left) - stackHeight(right))
+    if (d < best) { best = d; sides = [left, right] }
+  }
+  // folga em cima (o brilho do ícone) e embaixo (o rótulo da última fonte fica pendurado)
+  const tallest = Math.max(...sides.map(stackHeight))
+  const center = { x: 500, y: 64 + Math.max(tallest, 240) / 2 }
+  const H = center.y + Math.max(tallest, 240) / 2 + 110
+  const pos: Record<string, Pt> = {}
+  const placed: Placed[] = []
+  sides.forEach((side, s) => {
+    const x = s === 0 ? COLUMN.left : COLUMN.right
+    let y = center.y - stackHeight(side) / 2
+    side.forEach((g, i) => {
+      if (i) y += ROW + GAP
+      const anchors: number[] = [] // onde cada bloco encosta no fio do grupo: a fonte, ou a junção do par
+      const junctions: Junction[] = []
+      slotsOf(g.heads).forEach((slot, j, all) => {
+        if (j) y += ROW + (all[j - 1].length > 1 ? PAIR_GAP : 0)
+        if (slot.length === 1) { pos[slot[0]] = { x, y }; anchors.push(y); return }
+        pos[slot[0]] = { x, y }
+        pos[slot[1]] = { x, y: y + ROW }
+        const at = { x: s === 0 ? JOIN.left : JOIN.right, y: y + ROW / 2 }
+        junctions.push({ heads: [slot[0], slot[1]], at })
+        anchors.push(at.y)
+        y += ROW
+      })
+      const hub = { x: s === 0 ? HUB.left : HUB.right, y: anchors.reduce((a, b) => a + b, 0) / anchors.length }
+      placed.push({ ...g, hub, junctions })
+    })
+  })
+  return { H, pos, center, groups: placed }
 }
 const entryOf = (p: Pt, c: Pt): Pt => ({ x: p.x < c.x ? c.x - HALF : c.x + HALF, y: c.y })
 
@@ -105,39 +141,20 @@ const STATE_LABEL: Record<State, string> = { off: 'desligado', on: 'ativo', warn
 
 type Route = { d: string; length: number }
 const pathOf = (a: Pt, c1: Pt, c2: Pt, b: Pt): Route => ({ d: `M${a.x} ${a.y} C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${b.x} ${b.y}`, length: cubicLength(a, c1, c2, b) })
-/** Fio de uma cabeça até o Kith (ou até a junção do LinkedIn): um S com os dois pontos de controle no meio do caminho. */
+/** Fio de uma fonte até o nó do grupo (ou do grupo até o Kith): um S com os dois pontos de controle no meio do caminho. */
 function route(a: Pt, b: Pt): Route {
   const mx = (a.x + b.x) / 2
   return pathOf(a, { x: mx, y: a.y }, { x: mx, y: b.y }, b)
 }
-/**
- * Da junção do LinkedIn até o Kith: o pedaço final do S que sairia do meio do par (a), a partir do x da junção.
- * Assim esse fio é da mesma família dos outros e não cruza nenhum (um S próprio, mais curto, cruzaria).
- */
-function tailOf(a: Pt, b: Pt, x: number): { start: Pt; path: Route } {
-  const mx = (a.x + b.x) / 2
-  const c1 = { x: mx, y: a.y }, c2 = { x: mx, y: b.y }
-  // t em que a curva passa nesse x (busca binária: x anda sempre no mesmo sentido)
-  const xAt = (t: number) => { const u = 1 - t; return u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x }
-  let lo = 0, hi = 1
-  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if ((xAt(m) - x) * (b.x - a.x) < 0) lo = m; else hi = m }
-  // de Casteljau: o pedaço de t até 1 é outra cúbica
-  const t = lo, lerp = (p: Pt, q: Pt): Pt => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t })
-  const p01 = lerp(a, c1), p12 = lerp(c1, c2), p23 = lerp(c2, b)
-  const q1 = lerp(p01, p12), q2 = lerp(p12, p23)
-  const start = lerp(q1, q2)
-  return { start, path: pathOf(start, q2, p23, b) }
-}
-
-function Wire({ id, from, to, color, state, path }: { id: string; from: Pt; to: Pt; color: string; state: State; path?: Route }) {
+function Wire({ id, from, to, color, toColor = 'var(--color-signal)', state }: { id: string; from: Pt; to: Pt; color: string; toColor?: string; state: State }) {
   const on = lit(state)
-  const { d, length } = path ?? route(from, to)
+  const { d, length } = route(from, to)
   return (
     <g className="kh-wire" data-on={on || undefined}>
       <defs>
         <linearGradient id={`kh-g-${id}`} gradientUnits="userSpaceOnUse" x1={from.x} y1={from.y} x2={to.x} y2={to.y}>
           <stop offset="0" stopColor={color} />
-          <stop offset="1" stopColor="var(--color-signal)" />
+          <stop offset="1" stopColor={toColor} />
         </linearGradient>
       </defs>
       {/* trilho: tracejado e apagado quando desligado; aceso (fraco) quando ativo */}
@@ -169,7 +186,63 @@ function Node({ id, at, item, logo, label, sub, state, brand, badge, selected, o
   )
 }
 
-export default function ImportHub({ items }: { items: HubItem[] }) {
+/** A próxima fonte que mais acrescenta, nesta ordem, e o que ela traz. */
+const NEXT: [string, string][] = [
+  ['whatsapp', 'É o que mais mostra quem você conhece de verdade.'],
+  ['linkedin', 'Traz onde cada pessoa trabalha, e quem pode te apresentar numa empresa.'],
+  ['imessage', 'As conversas do iPhone entram na hora.'],
+  ['maccal', 'Reunião conta como encontro: quem você vê de verdade sobe na proximidade.'],
+  ['google', 'Agenda, contatos e quem troca email com você.'],
+  ['outlook', 'Reuniões e emails do trabalho.'],
+  ['macmail', 'Quem troca email com você, de todas as contas do Mail.'],
+  ['vcard', 'Os nomes da sua agenda juntam a mesma pessoa entre as fontes.'],
+  ['calls', 'Ligação atendida conta como encontro.'],
+  ['instagram', 'Quem você segue e com quem conversa no direct.'],
+  ['granola', 'Quem estava em cada reunião, e o resumo no chat.'],
+  ['fireflies', 'Quem estava em cada reunião, e o resumo no chat.'],
+  ['fathom', 'Quem estava em cada reunião, e o resumo no chat.'],
+  ['telegram', 'Mais conversas, com o telefone de cada um.'],
+  ['messenger', 'As conversas do Facebook.'],
+]
+
+/** Topo do hub: quantas fontes estão ligadas, quanta gente o cruzamento já confirmou e a próxima fonte a ligar. */
+function Overview({ items, cross, onOpen }: { items: HubItem[]; cross: number; onOpen: (key: string) => void }) {
+  const on = (i: HubItem) => lit(stateOf(i.last))
+  const ordered = GROUPS.flatMap((g) => g.heads).map((k) => items.find((i) => i.source.key === k)).filter((i): i is HubItem => !!i)
+  const connected = ordered.filter(on).length
+  const next = NEXT.map(([k, why]) => ({ item: items.find((i) => i.source.key === k), why })).find((n) => n.item && !on(n.item))
+  return (
+    <div className="ki-overview">
+      <div className="ki-stat">
+        <div className="ki-stat__num">{connected}<small> de {ordered.length}</small></div>
+        <div className="ki-stat__label">fontes ligadas</div>
+        {/* um pedaço por fonte, aceso na cor dela quando está ligada */}
+        <div className="ki-meter" aria-hidden>
+          {ordered.map((i) => <span key={i.source.key} data-on={on(i) || undefined} style={{ ['--brand' as string]: i.source.brand }} title={i.source.label} />)}
+        </div>
+      </div>
+      <div className="ki-stat">
+        <div className="ki-stat__num">{cross.toLocaleString('pt-BR')}</div>
+        <div className="ki-stat__label">pessoas confirmadas em mais de uma fonte</div>
+        <p className="ki-stat__hint">Cada fonte nova cruza com as outras e deixa a rede mais certa.</p>
+      </div>
+      {next?.item ? (
+        <button type="button" className="ki-next" onClick={() => onOpen(next.item!.source.key)} style={{ ['--brand' as string]: next.item.source.brand }}>
+          <span className="ki-next__eyebrow">próxima fonte</span>
+          <span className="ki-next__row">
+            <span className="ki-logo"><img src={`/logos/${next.item.source.logo}`} alt="" /></span>
+            <span className="ki-next__text"><b>{next.item.source.label}</b><span>{next.why}</span></span>
+            <ArrowRight size={16} className="ki-next__arrow" />
+          </span>
+        </button>
+      ) : (
+        <div className="ki-stat"><div className="ki-stat__num">tudo ligado</div><p className="ki-stat__hint">Todas as fontes estão conectadas. Reimporte de vez em quando pra trazer o que é novo.</p></div>
+      )}
+    </div>
+  )
+}
+
+export default function ImportHub({ items, cross }: { items: HubItem[]; cross: number }) {
   const by = Object.fromEntries(items.map((i) => [i.source.key, i])) as Record<string, HubItem>
   const [selected, setSelected] = useState<string | null>(null)
   // arquivo solto fora de um card: não deixa o navegador (ou o app) "abrir" o arquivo no lugar da página
@@ -179,8 +252,9 @@ export default function ImportHub({ items }: { items: HubItem[] }) {
     return () => { window.removeEventListener('dragover', guard); window.removeEventListener('drop', guard) }
   }, [])
 
-  const heads = ORDER.filter((k) => by[k])
-  const { H, pos, center, junction, liMain } = layout(ORDER.filter((k) => by[k] || (k === 'linkedin-login' && by.linkedin)))
+  const present = (k: string) => !!by[k] || (k === 'linkedin-login' && !!by.linkedin)
+  const { H, pos, center, groups } = layout(present)
+  const heads = groups.flatMap((g) => g.heads).filter((k) => by[k]) // as fontes de verdade (sem o login do LinkedIn)
   const stateFor = (k: string): State => (k === 'linkedin-login' ? 'soon' : stateOf(by[k]?.last ?? null))
   const subFor = (k: string) => {
     const st = stateFor(k)
@@ -188,25 +262,54 @@ export default function ImportHub({ items }: { items: HubItem[] }) {
     const it = by[k]
     return lit(st) && it ? `${compact.format(it.count)} contatos` : STATE_LABEL[st]
   }
-  const linkedinState: State = lit(stateFor('linkedin')) ? 'on' : 'off' // o fio comum acende se qualquer cabeça estiver ativa
   const connected = heads.filter((k) => lit(stateFor(k))).length
+  const brandOf = (k: string) => by[k]?.source.brand ?? by.linkedin?.source.brand ?? '#888'
+  const BADGE: Record<string, React.ReactNode> = { linkedin: <FileArchive size={11} strokeWidth={2.4} />, 'linkedin-login': <LogIn size={11} strokeWidth={2.4} /> }
+  const LABEL: Record<string, string> = { linkedin: 'LinkedIn · arquivo', 'linkedin-login': 'LinkedIn · login' }
 
   return (
     <div className="kh">
+      <Overview items={items} cross={cross} onOpen={setSelected} />
       <div className="kh-stage" style={{ height: H }}>
         <svg className="kh-wires" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden>
-          {heads.filter((k) => k !== 'linkedin').map((k) => (
-            <Wire key={k} id={k} from={pos[k]} to={entryOf(pos[k], center)} color={by[k].source.brand} state={stateFor(k)} />
-          ))}
-          {by.linkedin && <>
-            <Wire id="li-zip" from={pos.linkedin} to={junction} color={by.linkedin.source.brand} state={stateFor('linkedin')} />
-            <Wire id="li-login" from={pos['linkedin-login']} to={junction} color={by.linkedin.source.brand} state="soon" />
-            <Wire id="li-main" from={junction} to={entryOf(junction, center)} path={liMain ?? undefined} color={by.linkedin.source.brand} state={linkedinState} />
-          </>}
+          {groups.map((g) => {
+            const on = g.heads.some((k) => lit(stateFor(k)))
+            return (
+              <g key={g.group.key}>
+                {/* cada fonte até o nó do grupo, e o grupo até o Kith (aceso se qualquer fonte do grupo estiver) */}
+                {g.heads.map((k) => {
+                  const j = g.junctions.find((x) => x.heads.includes(k))
+                  return <Wire key={k} id={k} from={pos[k]} to={j ? j.at : g.hub} color={brandOf(k)} toColor={j ? brandOf(k) : g.group.color} state={stateFor(k)} />
+                })}
+                {/* o par (LinkedIn por arquivo e por login) é uma fonte só: um fio sai da junção pro grupo */}
+                {g.junctions.map((j) => (
+                  <Wire key={j.heads[0]} id={`j-${j.heads[0]}`} from={j.at} to={g.hub} color={brandOf(j.heads[0])} toColor={g.group.color} state={j.heads.some((k) => lit(stateFor(k))) ? 'on' : 'off'} />
+                ))}
+                <Wire id={`g-${g.group.key}`} from={g.hub} to={entryOf(g.hub, center)} color={g.group.color} state={on ? 'on' : 'off'} />
+              </g>
+            )
+          })}
         </svg>
-        {/* a junção do LinkedIn fica fora do SVG (que estica na horizontal): um ponto redondo em qualquer largura */}
-        {by.linkedin && <span className="kh-junction" data-on={lit(linkedinState) || undefined}
-          style={{ left: `${(junction.x / W) * 100}%`, top: `${junction.y}px`, ['--brand' as string]: by.linkedin.source.brand }} />}
+
+        {/* a junção de cada par: um ponto redondo (fora do SVG, que estica na horizontal) */}
+        {groups.flatMap((g) => g.junctions).map((j) => (
+          <span key={j.heads[0]} className="kh-junction" data-on={j.heads.some((k) => lit(stateFor(k))) || undefined}
+            style={{ left: `${(j.at.x / W) * 100}%`, top: `${j.at.y}px`, ['--brand' as string]: brandOf(j.heads[0]) }} />
+        ))}
+
+        {/* o nó de cada grupo: o nome e quantas fontes dele estão ligadas (fora do SVG, pra não esticar) */}
+        {groups.map((g) => {
+          const real = g.heads.filter((k) => by[k])
+          const on = real.filter((k) => lit(stateFor(k))).length
+          return (
+            <span key={g.group.key} className="kh-hub" data-on={on > 0 || undefined}
+              style={{ left: `${(g.hub.x / W) * 100}%`, top: `${g.hub.y}px`, ['--brand' as string]: g.group.color }}>
+              <span className="kh-hub__dot" />
+              <span className="kh-hub__label">{g.group.label}</span>
+              <span className="kh-hub__count">{on}/{real.length}</span>
+            </span>
+          )
+        })}
 
         {/* o ícone fica exatamente em center (o rótulo vai pendurado embaixo, fora da conta do centro) */}
         <div className="kh-center" data-on={connected > 0 || undefined}
@@ -214,20 +317,13 @@ export default function ImportHub({ items }: { items: HubItem[] }) {
           <span className="kh-center__tile"><KithMark size={32} /></span>
           <span className="kh-center__caption">
             <span className="kh-center__label">Kith</span>
-            <span className="kh-center__sub">{connected} de {heads.length} fontes ligadas</span>
           </span>
         </div>
 
-        {heads.filter((k) => k !== 'linkedin').map((k) => (
-          <Node key={k} id={k} at={pos[k]} item={by[k]} logo={by[k].source.logo} label={by[k].source.label} sub={subFor(k)} state={stateFor(k)}
-            brand={by[k].source.brand} selected={selected === k} onSelect={setSelected} />
+        {groups.flatMap((g) => g.heads).map((k) => (
+          <Node key={k} id={k} at={pos[k]} item={by[k]} logo={by[k]?.source.logo ?? by.linkedin!.source.logo} label={LABEL[k] ?? by[k]!.source.label}
+            sub={subFor(k)} state={stateFor(k)} brand={brandOf(k)} badge={BADGE[k]} selected={selected === k} onSelect={setSelected} />
         ))}
-        {by.linkedin && <>
-          <Node id="linkedin" at={pos.linkedin} item={by.linkedin} logo={by.linkedin.source.logo} label="LinkedIn · arquivo" sub={subFor('linkedin')} state={stateFor('linkedin')}
-            brand={by.linkedin.source.brand} badge={<FileArchive size={11} strokeWidth={2.4} />} selected={selected === 'linkedin'} onSelect={setSelected} />
-          <Node id="linkedin-login" at={pos['linkedin-login']} logo={by.linkedin.source.logo} label="LinkedIn · login" sub={subFor('linkedin-login')} state="soon"
-            brand={by.linkedin.source.brand} badge={<LogIn size={11} strokeWidth={2.4} />} selected={selected === 'linkedin-login'} onSelect={setSelected} />
-        </>}
       </div>
 
       {selected && (
