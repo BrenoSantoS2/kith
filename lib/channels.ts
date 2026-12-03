@@ -122,7 +122,7 @@ export function loadChannels(db: DB, contactId: number): Channel[] {
     } else if (m.source === 'macmail') {
       const a = agg(`contact_id = ?`, m.id)
       if (a.n) out.push({
-        kind: 'macmail', label: 'Mail', logo: 'mail.svg', contactId: m.id, last: a.last, weight: a.n + a.out * 2,
+        kind: 'macmail', label: 'Mail', logo: 'mail.png', contactId: m.id, last: a.last, weight: a.n + a.out * 2,
         summary: `${plural(a.n, 'email', 'emails')}${a.out ? ` · ${a.out.toLocaleString('pt-BR')} seus` : ''}`,
         details: [a.last ? `último ${fmtDate(a.last)}` : null, m.source_id].filter(Boolean) as string[],
         link: { href: `mailto:${m.source_id}`, label: 'mandar email' },
@@ -130,7 +130,7 @@ export function loadChannels(db: DB, contactId: number): Channel[] {
     } else if (m.source === 'maccal') {
       const a = agg(`contact_id = ?`, m.id)
       if (a.n) out.push({
-        kind: 'maccal', label: 'Agenda do Mac', logo: 'calendar.svg', contactId: m.id, last: a.last, weight: a.n * 6,
+        kind: 'maccal', label: 'Agenda do Mac', logo: 'calendar.png', contactId: m.id, last: a.last, weight: a.n * 6,
         summary: plural(a.n, 'reunião', 'reuniões'),
         details: [a.last ? `última ${fmtDate(a.last)}` : null].filter(Boolean) as string[],
         link: null,
@@ -164,7 +164,7 @@ function appleChannels(db: DB, members: Member[], agg: (where: string, ...args: 
     const direct = agg(`${inRecs} AND thread_id IN (SELECT id FROM thread WHERE is_group = 0)`, ids)
     const groups = db.prepare(`SELECT count(DISTINCT tm.thread_id) FROM thread_member tm JOIN thread t ON t.id = tm.thread_id AND t.is_group = 1 WHERE tm.contact_id IN (SELECT value FROM json_each(?)) AND tm.active = 1`).pluck().get(ids) as number
     if (all.n || groups) out.push({
-      kind: 'imessage', label: 'iMessage', logo: 'imessage.svg', contactId: im[0].id, last: all.last, weight: all.n + direct.out * 3 + groups,
+      kind: 'imessage', label: 'iMessage', logo: 'messages.png', contactId: im[0].id, last: all.last, weight: all.n + direct.out * 3 + groups,
       summary: [direct.n ? plural(direct.n, 'mensagem direta', 'mensagens diretas') : null, groups ? plural(groups, 'grupo em comum', 'grupos em comum') : null].filter(Boolean).join(' · ') || 'no seu iMessage',
       details: [all.last ? `última ${fmtDate(all.last)}` : null].filter(Boolean) as string[],
       link: { href: `sms:${im[0].source_id}`, label: 'abrir no Mensagens' },
@@ -177,7 +177,7 @@ function appleChannels(db: DB, members: Member[], agg: (where: string, ...args: 
     const missed = agg(`contact_id IN (SELECT value FROM json_each(?)) AND ext_id LIKE 'missed:%'`, ids)
     const phone = calls.find((m) => !m.source_id.includes('@'))?.source_id
     if (talked.n || missed.n) out.push({
-      kind: 'calls', label: 'Ligações', logo: 'phone.svg', contactId: calls[0].id, last: talked.last ?? missed.last, weight: talked.n * 6 + missed.n,
+      kind: 'calls', label: 'Ligações', logo: 'phone.png', contactId: calls[0].id, last: talked.last ?? missed.last, weight: talked.n * 6 + missed.n,
       summary: [talked.n ? plural(talked.n, 'ligação', 'ligações') : 'nenhuma ligação atendida', missed.n ? `${missed.n.toLocaleString('pt-BR')} sem resposta` : null].filter(Boolean).join(' · '),
       details: [talked.last ? `última ${fmtDate(talked.last)}` : null, talked.out ? `${talked.out.toLocaleString('pt-BR')} feitas por você` : null].filter(Boolean) as string[],
       link: phone ? { href: `tel:${phone}`, label: 'ligar' } : null,

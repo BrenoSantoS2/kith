@@ -46,3 +46,9 @@
 .company-logo img { width: 100%; height: 100%; object-fit: contain; padding: 12%; }
 /* logo branco (feito pra fundo escuro): vira tinta escura no fundo claro */
 .company-logo img[data-white] { filter: brightness(0); opacity: 0.85; }
+
+/* ícones dos apps da Apple (Mensagens, Telefone, Calendário, Mail): no tema escuro, a versão escura do ícone */
+:root[data-theme='dark'] img[src$='/logos/messages.png'] { content: url('/logos/messages-dark.png'); }
+:root[data-theme='dark'] img[src$='/logos/phone.png'] { content: url('/logos/phone-dark.png'); }
+:root[data-theme='dark'] img[src$='/logos/calendar.png'] { content: url('/logos/calendar-dark.png'); }
+:root[data-theme='dark'] img[src$='/logos/mail.png'] { content: url('/logos/mail-dark.png'); }
