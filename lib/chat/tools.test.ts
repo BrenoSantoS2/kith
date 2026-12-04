@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { openDb, refreshStats, type DB } from '../../db'
 import { loadMessages, toUiTurns } from './agent'
-import { companyPeople, getPerson, pathTo, resolvePerson, runTool, searchPeople } from './tools'
+import { companyPeople, getPerson, mergePeople, pathTo, resolvePerson, runTool, searchPeople } from './tools'
 
 let db: DB
 let seq = 0
@@ -64,5 +64,21 @@ describe('ferramentas do chat', () => {
     const turns = toUiTurns(db, loadMessages(db, chat))
     expect(turns).toHaveLength(2)
     expect(turns[1]).toMatchObject({ role: 'assistant', parts: [{ kind: 'text', text: 'Vou ver.' }, { kind: 'tool', label: 'Reconhecendo a pessoa', detail: 'carla' }, { kind: 'text', text: 'Não achei.' }] })
+  })
+})
+
+describe('juntar pessoas pelo chat', () => {
+  it('junta dois cadastros da mesma pessoa e desfaz', () => {
+    const leo = Number(db.prepare(`INSERT INTO contact(source, source_id, display_name) VALUES ('whatsapp', '5511999990000@s.whatsapp.net', 'Leo')`).run().lastInsertRowid)
+    const fischel = li('Leonardo Fischel', 'Nora', 'Founder')
+    refreshStats(db)
+    const person = (id: number) => db.prepare(`SELECT COALESCE(person_id, contact_id) FROM contact_stats WHERE contact_id = ?`).pluck().get(id)
+    expect(person(leo)).not.toBe(person(fischel))
+    expect(mergePeople(db, { a: leo, b: fischel })).toMatchObject({ merged: true })
+    expect(person(leo)).toBe(person(fischel))
+    expect(mergePeople(db, { a: leo, b: fischel })).toMatchObject({ already: true })
+    expect(mergePeople(db, { a: leo, b: fischel, separate: true })).toMatchObject({ separated: true })
+    expect(person(leo)).not.toBe(person(fischel))
+    expect(mergePeople(db, { a: leo, b: 999999 })).toMatchObject({ error: 'pessoa 999999 não existe' })
   })
 })

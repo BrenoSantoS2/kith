@@ -1,8 +1,9 @@
 import type Anthropic from '@anthropic-ai/sdk'
-import type { DB } from '../../db'
+import { refreshStats, type DB } from '../../db'
 import { FUNCTIONS, SECTORS, SENIORITY, SUBSECTORS } from '../../db/classify'
 import { normalizeCompany } from '../../db/mapping'
 import { introducersFor, loadCompany } from '../companies'
+import { decide } from '../matches'
 import { loadPerson } from '../person'
 import { listContacts, type TierFilter } from '../queries'
 import { relationshipDynamics } from './dynamics'
@@ -116,6 +117,23 @@ export function relationship(db: DB, input: { id: number }) {
   const d = relationshipDynamics(db, id)
   if (!d) return { person, error: 'vocês não têm conversa privada importada (WhatsApp, Instagram ou LinkedIn): só dá pra ver grupos e canais em get_person' }
   return { person, ...d }
+}
+
+/**
+ * Junta duas pessoas que são a mesma (dois cadastros: "Leo" do WhatsApp e "Leonardo Fischel" do LinkedIn), como o
+ * botão "unir com…" do perfil: grava a decisão e recalcula a rede. separate = desfaz (ficam separadas pra sempre).
+ */
+export function mergePeople(db: DB, input: { a: number; b: number; separate?: boolean }) {
+  const exists = (id: number) => !!db.prepare(`SELECT 1 FROM contact WHERE id = ?`).get(id)
+  if (!exists(input.a) || !exists(input.b)) return { error: `pessoa ${exists(input.a) ? input.b : input.a} não existe` }
+  if (isSelf(db, primaryOf(db, input.a)) || isSelf(db, primaryOf(db, input.b))) return { error: 'uma das duas é o próprio usuário' }
+  if (!input.separate && primaryOf(db, input.a) === primaryOf(db, input.b)) return { already: true, person: briefs(db, [primaryOf(db, input.a)])[0] }
+  decide(db, input.a, input.b, input.separate ? 'different' : 'same')
+  refreshStats(db)
+  const [a, b] = [primaryOf(db, input.a), primaryOf(db, input.b)]
+  return input.separate
+    ? { separated: a !== b, people: briefs(db, [a, b]) }
+    : { merged: a === b, person: briefs(db, [a])[0], note: 'agora é uma pessoa só em todo o app (mapa, perfil, busca e chat)' }
 }
 
 export function pathTo(db: DB, input: { id: number }) {
@@ -389,6 +407,16 @@ Use pra: quem já falou de um alvo/empresa (é assim que se descobre que um amig
     },
   },
   {
+    name: 'merge_people',
+    description: 'Junta duas pessoas da rede que são a mesma (dois cadastros da mesma pessoa, ex.: "Leo" do WhatsApp e "Leonardo Fischel" do LinkedIn): viram uma só em todo o app (mapa, perfil, busca), com as mensagens e canais somados. Use quando o usuário pedir ou confirmar que são a mesma pessoa; se só você desconfia, pergunte antes. separate: true desfaz uma junção errada e mantém as duas separadas.',
+    input_schema: {
+      type: 'object',
+      properties: { a: { type: 'integer', description: 'id de uma das pessoas' }, b: { type: 'integer', description: 'id da outra' }, separate: { type: 'boolean' } },
+      required: ['a', 'b'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'remember',
     description: 'Grava um fato durável pra próximas conversas: sobre o usuário (o que a empresa dele faz, objetivos, preferências) ou sobre alguém da rede, com person_id (parentesco, quem a pessoa é de verdade, com quem ela é próxima, ex.: "amigo próximo do CEO da empresa X"). Fatos sobre pessoas aparecem em notes sempre que ela voltar numa ferramenta. Uma frase curta e autossuficiente. Não grave o que já está no perfil ou na memória.',
     input_schema: { type: 'object', properties: { fact: { type: 'string' }, person_id: { type: 'integer', description: 'id da pessoa da rede, se o fato é sobre alguém' } }, required: ['fact'], additionalProperties: false },
@@ -414,6 +442,7 @@ export const TOOL_LABEL: Record<string, string> = {
   influencers: 'Vendo quem tem peso na rede',
   search_messages: 'Buscando nas conversas',
   read_conversation: 'Lendo a conversa',
+  merge_people: 'Juntando as pessoas',
   remember: 'Guardando na memória',
   forget: 'Apagando da memória',
   meeting_notes: 'Lendo as reuniões gravadas',
@@ -434,6 +463,7 @@ export function runTool(db: DB, name: string, input: unknown): unknown {
     case 'influencers': return influencers(db, i as Parameters<typeof influencers>[1])
     case 'search_messages': if (typeof i.query !== 'string') throw new Error('query obrigatório'); return searchMessages(db, { query: i.query, person_id: Number.isInteger(Number(i.person_id)) && i.person_id != null ? Number(i.person_id) : undefined, since: typeof i.since === 'string' ? i.since : undefined, limit: typeof i.limit === 'number' ? i.limit : undefined })
     case 'read_conversation': return readConversation(db, { person_id: Number.isInteger(Number(i.person_id)) && i.person_id != null ? Number(i.person_id) : undefined, chat: typeof i.chat === 'string' ? i.chat : undefined, before: typeof i.before === 'string' ? i.before : undefined, limit: typeof i.limit === 'number' ? i.limit : undefined })
+    case 'merge_people': if (!Number.isInteger(Number(i.a)) || !Number.isInteger(Number(i.b))) throw new Error('a e b obrigatórios'); return mergePeople(db, { a: Number(i.a), b: Number(i.b), separate: i.separate === true })
     case 'remember': if (typeof i.fact !== 'string') throw new Error('fact obrigatório'); return { saved: addMemory(db, i.fact, Number.isInteger(Number(i.person_id)) && i.person_id != null ? Number(i.person_id) : undefined) }
     case 'forget': if (!Number.isInteger(id)) throw new Error('id inválido'); return { removed: removeMemory(db, id) }
     // a única que sai do computador (busca no Granola): devolve uma Promise
