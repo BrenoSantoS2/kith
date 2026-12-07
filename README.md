@@ -16,7 +16,7 @@ Roda no seu computador. O banco fica na sua máquina; só o chat fala com uma AP
 - **macOS** (o WhatsApp é lido do banco do WhatsApp Desktop pro Mac).
 - **Node.js 20+** e **pnpm**.
 - **WhatsApp Desktop** instalado e sincronizado, se quiser o WhatsApp.
-- **Chave da API da Anthropic**, só pro chat ([console.anthropic.com](https://console.anthropic.com/settings/keys)). Sem ela, o resto funciona.
+- Para usar o chat: **conta do Kith** ou **chave da API da Anthropic** ([console.anthropic.com](https://console.anthropic.com/settings/keys)).
 
 ## Instalar e rodar
 
@@ -40,6 +40,16 @@ KITH_DATA_DIR=~/Library/Application\ Support/Kith pnpm start
 ```
 
 A chave da API vai em **Configurações** (fica só no seu banco) ou na variável `ANTHROPIC_API_KEY`.
+
+### Usar sem conta
+
+Para abrir o mapa, importar dados e consultar contatos sem Google ou chave da Anthropic, inicie em modo local:
+
+```bash
+KITH_LOCAL_MODE=1 pnpm dev --hostname 127.0.0.1 --port 47610
+```
+
+Abra <http://127.0.0.1:47610>. O modo local não cria um login nem habilita o chat de IA sem credenciais. Mantenha o servidor em `127.0.0.1`: as rotas da API local não exigem autenticação.
 
 ## Importar a sua rede
 

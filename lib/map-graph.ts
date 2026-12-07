@@ -54,7 +54,7 @@ export const LAYOUT = {
   columnMaxHeight: 2000,
   person: { width: 224, height: 62 },
   perSection: 12,
-  direct: { max: 24 },
+  direct: { max: 60 },
   topGap: 90,
   community: { width: 240, height: 72, perRow: 5 },
   bottomGap: 120,
@@ -218,7 +218,7 @@ export function buildMapGraph(model: MapModel, options: MapOptions = DEFAULT_OPT
     }
   }
 
-  // ── Esquerda: conversas diretas (próximos sem círculo) ───────────────────
+  // ── Esquerda: quem ainda não tem círculo na ficha ────────────────────────
   if (options.showDirect) {
     const people = model.direct.map(visible).filter((p): p is MapPerson => !!p && !placed.has(p.id)).slice(0, L.direct.max)
     if (people.length) {
@@ -227,8 +227,8 @@ export function buildMapGraph(model: MapModel, options: MapOptions = DEFAULT_OPT
       const id = sectionNodeId('~direct')
       const y = -box.height / 2
       nodes.push(section(id, { x: -L.you.width / 2 - L.gapFromYou - box.width, y }, box, {
-        kind: 'section', role: 'direct', label: 'Conversas diretas', count: people.length,
-        caption: model.direct.length > people.length ? `top ${people.length} de ${model.direct.length}` : 'sem círculo em comum',
+        kind: 'section', role: 'direct', label: 'Sem círculo', count: people.length,
+        caption: model.direct.length > people.length ? `top ${people.length} de ${model.direct.length}` : 'ainda sem círculo na ficha',
         tone: NEUTRAL_TONE, circleKey: null, circleKind: null,
       }))
       people.forEach((p, i) => { nodes.push(personCard(p, id, gridPos(i, cols), NEUTRAL_TONE)); placed.add(p.id) })

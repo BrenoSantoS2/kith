@@ -1,7 +1,8 @@
+import Link from 'next/link'
 import { getDb } from '@/db'
 import type { MapSelection } from '@/lib/map-graph'
-import { loadMapModel } from '@/lib/map-model'
-import { loadProModel } from '@/lib/pro-model'
+import { manualMapModel, manualProModel } from '@/lib/manual-map'
+import { listPeople } from '@/lib/manual-network'
 import MindMap from './mind-map'
 
 export const dynamic = 'force-dynamic'
@@ -15,16 +16,28 @@ function parseFocus(raw: string | undefined): MapSelection | null {
   return null
 }
 
+// Um mapa só: o mapa original, com as pessoas que você cadastrou em Minha rede.
 export default async function MapPage({ searchParams }: { searchParams: Promise<{ focus?: string; view?: string; mode?: string }> }) {
   const { focus, view, mode } = await searchParams
-  const db = getDb()
-  const model = loadMapModel(db)
-  const pro = loadProModel(db)
-  // sem nenhuma empresa (o LinkedIn sem empresa e cargo, desde dez/2026, ou sem LinkedIn), o Profissional fica vazio: some
+  const people = listPeople(getDb())
+  if (people.length === 0) {
+    return (
+      <div className="flex h-full items-center justify-center p-6">
+        <div className="max-w-sm space-y-3 text-center">
+          <h1 className="text-lead">Seu mapa ainda está vazio</h1>
+          <p className="text-[15px] text-metal-600">O mapa mostra só as pessoas que você cadastra. Comece por quem mais importa.</p>
+          <Link href="/network" className="btn btn-primary">Cadastrar em Minha rede</Link>
+        </div>
+      </div>
+    )
+  }
+  const model = manualMapModel(people)
+  const pro = manualProModel(people)
+  // sem nenhuma empresa nas fichas, o Profissional fica vazio: some
   const hasPro = pro.totals.companies > 0
   return (
     <div className="h-full">
-      <MindMap model={model} pro={pro} hasPro={hasPro} initialFocus={parseFocus(focus)}
+      <MindMap model={model} pro={pro} people={people} hasPro={hasPro} initialFocus={parseFocus(focus)}
         initialView={view === 'lista' || view === 'mapa' ? view : undefined} initialMode={mode === 'pro' || mode === 'social' || mode === 'pessoas' ? mode : undefined} />
     </div>
   )

@@ -20,8 +20,9 @@ export const dynamic = 'force-dynamic'
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const db = getDb()
-  // primeira vez: sem conta do Kith (nem chave própria da Anthropic), o app pede o login antes de abrir
-  const needsAccount = !kithLicense(db) && !anthropicKey(db)
+  // No modo local, mapa e importação abrem sem credenciais. O chat mantém sua própria checagem.
+  const localMode = process.env.KITH_LOCAL_MODE === '1'
+  const needsAccount = !localMode && !kithLicense(db) && !anthropicKey(db)
   // resumo de uso pro servidor do Kith (fontes conectadas e números, nunca conteúdo), sem atrasar a página
   after(() => reportUsage(db))
   // Granola conectado: traz as reuniões novas sozinho (no máximo a cada 6 horas), sem atrasar a página

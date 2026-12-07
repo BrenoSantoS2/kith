@@ -246,4 +246,36 @@ CREATE TABLE IF NOT EXISTS chat_message (
   usage_json TEXT -- consumo da chamada (só mensagens do assistente), pra medir custo por pergunta
 );
 CREATE INDEX IF NOT EXISTS chat_message_chat ON chat_message(chat_id, id);
+
+-- Rede curada à mão. Não entra no refresh do import e não altera contato/interação importados.
+CREATE TABLE IF NOT EXISTS manual_network_person (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  linkedin_url TEXT,
+  company TEXT,
+  role TEXT,
+  experience TEXT,
+  network_size TEXT,
+  capital_access TEXT,
+  closeness TEXT,
+  sectors_json TEXT NOT NULL DEFAULT '[]',
+  circles_json TEXT NOT NULL DEFAULT '[]',
+  relationship_types_json TEXT NOT NULL DEFAULT '[]',
+  notes TEXT,
+  next_contact_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS manual_network_person_linkedin
+  ON manual_network_person(linkedin_url) WHERE linkedin_url IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS manual_network_interaction (
+  id INTEGER PRIMARY KEY,
+  person_id INTEGER NOT NULL REFERENCES manual_network_person(id) ON DELETE CASCADE,
+  "date" TEXT NOT NULL,
+  note TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS manual_network_interaction_person
+  ON manual_network_interaction(person_id, "date");
 `

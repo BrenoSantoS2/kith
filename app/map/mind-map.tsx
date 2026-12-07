@@ -21,6 +21,7 @@ import {
 import type { MapModel } from '@/lib/map-model'
 import { buildProGraph, SECTOR_TONES } from '@/lib/pro-graph'
 import type { ProModel } from '@/lib/pro-model'
+import type { Person } from '@/lib/manual-network'
 import { FloatingEdge } from './floating-edge'
 import { GlidePillTabs } from '@/components/microkit/glide-pill-tabs'
 import Inspector from './inspector'
@@ -36,7 +37,7 @@ const OPTIONS_KEY = 'kith.map.options'
 
 
 /** hasPro: tem alguma empresa. Sem nenhuma, o modo Profissional some e o mapa abre no Social. */
-type Props = { model: MapModel; pro: ProModel; hasPro: boolean; initialFocus: MapSelection | null; initialView?: MapOptions['view']; initialMode?: MapOptions['mode'] }
+type Props = { model: MapModel; pro: ProModel; people: Person[]; hasPro: boolean; initialFocus: MapSelection | null; initialView?: MapOptions['view']; initialMode?: MapOptions['mode'] }
 
 export default function MindMap(props: Props) {
   return (
@@ -58,7 +59,7 @@ function readOptions(): MapOptions {
   }
 }
 
-function Canvas({ model, pro, hasPro, initialFocus, initialView, initialMode }: Props) {
+function Canvas({ model, pro, people: roster, hasPro, initialFocus, initialView, initialMode }: Props) {
   const rf = useReactFlow<MapNode, MapEdge>()
   const [options, setOptions] = useState<MapOptions>(DEFAULT_OPTIONS)
   const [ready, setReady] = useState(false)
@@ -205,8 +206,8 @@ function Canvas({ model, pro, hasPro, initialFocus, initialView, initialMode }: 
     return (
       <div className="map-canvas">
         <div className="map-list-toolbar">{toolbar}</div>
-        <ListView model={model} pro={pro} options={options} selection={selection} onSelect={(s) => select(s)} />
-        {selection && <Inspector model={model} pro={pro} selection={selection} onSelect={(s) => select(s)} onClose={() => select(null)} />}
+        <ListView model={model} pro={pro} people={roster} options={options} selection={selection} onSelect={(s) => select(s)} />
+        {selection && <Inspector model={model} pro={pro} people={roster} selection={selection} onSelect={(s) => select(s)} onClose={() => select(null)} />}
       </div>
     )
   }
@@ -265,7 +266,7 @@ function Canvas({ model, pro, hasPro, initialFocus, initialView, initialMode }: 
       </ReactFlow>
       )}
 
-      {selection && <Inspector model={model} pro={pro} selection={selection} onSelect={(s) => select(s, !people)} onClose={() => select(null)} />}
+      {selection && <Inspector model={model} pro={pro} people={roster} selection={selection} onSelect={(s) => select(s, !people)} onClose={() => select(null)} />}
     </div>
   )
 }
@@ -406,16 +407,17 @@ function Legend() {
       </button>
       {open && (
         <div className="space-y-2 px-4 pb-4">
-          <div className="flex items-center gap-3"><span className="map-avatar !size-5 !text-[8px]" data-tier="proximo">AB</span>próximo: você já mandou mensagem direto</div>
-          <div className="flex items-center gap-3"><span className="map-avatar !size-5 !text-[8px]" data-tier="conhecido">AB</span>conhecido: tem nome e divide grupo pequeno</div>
+          <div className="flex items-center gap-3"><span className="map-avatar !size-5 !text-[8px]" data-tier="proximo">AB</span>próximo: você marcou proximidade “Próximo”</div>
+          <div className="flex items-center gap-3"><span className="map-avatar !size-5 !text-[8px]" data-tier="conhecido">AB</span>conhecido: você marcou “Conhecido”</div>
+          <div className="flex items-center gap-3"><span className="map-avatar !size-5 !text-[8px]" data-tier="periferia">AB</span>distante ou sem proximidade marcada</div>
           <div className="flex items-center gap-3">
             <svg width="30" height="8" aria-hidden><line x1="1" y1="4" x2="29" y2="4" className="map-legend-line" /></svg>seu círculo
           </div>
           <div className="flex items-center gap-3">
             <svg width="30" height="8" aria-hidden><line x1="1" y1="4" x2="29" y2="4" className="map-legend-line map-legend-line--bridge" /></svg>ponte: também está naquele círculo
           </div>
-          <div className="label !text-[11px] pt-1">profissional: setor → empresa → pessoas; o número escuro no card é quantos próximos seus trabalham lá</div>
-          <div className="label !text-[11px]">social: círculo = grupos pequenos com muita gente em comum</div>
+          <div className="label !text-[11px] pt-1">profissional: setor → empresa → pessoas, pelo que está na ficha</div>
+          <div className="label !text-[11px]">social: os círculos que você deu a cada pessoa; estar no mesmo círculo não quer dizer que elas se conhecem</div>
           <div className="label !text-[11px]">passe o mouse pra rastrear · clique pra abrir · arraste pra reorganizar</div>
         </div>
       )}

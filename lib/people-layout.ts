@@ -24,7 +24,7 @@ export type PeopleLayout = {
   extent: number
 }
 
-type Row = { id: number; name: string | null; tier: string; score: number; photo: number | null; circle: string | null; company: string | null; sector: string | null; source: string }
+export type LayoutRow = { id: number; name: string | null; tier: string; score: number; photo: number | null; circle: string | null; company: string | null; sector: string | null; source: string }
 
 const cache = new Map<string, PeopleLayout>()
 
@@ -56,11 +56,32 @@ function compute(db: DB, lens: PeopleLens): PeopleLayout {
   const rows = db.prepare(`
     SELECT c.id, c.display_name name, s.tier, s.score, s.photo_id photo, s.primary_circle_key circle, s.company_key company, s.sector, c.source
     FROM contact c JOIN contact_stats s ON s.contact_id = c.id
-    WHERE s.is_self = 0 AND COALESCE(s.person_id, c.id) = c.id AND s.tier IN (${tiers.map(() => '?').join(',')})`).all(...tiers) as Row[]
+    WHERE s.is_self = 0 AND COALESCE(s.person_id, c.id) = c.id AND s.tier IN (${tiers.map(() => '?').join(',')})`).all(...tiers) as LayoutRow[]
 
   const circleName = new Map((db.prepare(`SELECT ci.key, COALESCE(l.name, ci.name) name, COALESCE(l.hidden, 0) hidden FROM circle ci LEFT JOIN circle_label l ON l.key = ci.key`).all() as { key: string; name: string; hidden: number }[])
     .filter((c) => !c.hidden).map((c) => [c.key, c.name]))
   const companyName = new Map((db.prepare(`SELECT key, name FROM company`).all() as { key: string; name: string }[]).map((c) => [c.key, c.name]))
+  return layoutRows(rows, { circleName, companyName })
+}
+
+/** Nomes dos grupos e o tamanho mínimo de um círculo/empresa para virar cluster próprio. */
+export type LayoutNames = {
+  circleName: Map<string, string>
+  companyName: Map<string, string>
+  /** setor -> rótulo; padrão: setores do classificador */
+  sectorName?: Map<string, string>
+  /** padrão 5 (rede importada); a rede manual usa 1 */
+  minGroup?: number
+  /** rótulos de "Outros próximos" / "Outros conhecidos" / "Periferia" */
+  restName?: Partial<Record<string, string>>
+}
+
+/** Layout puro (sem banco): usado pela rede importada e pela rede manual. */
+export function layoutRows(rows: LayoutRow[], names: LayoutNames): PeopleLayout {
+  const { circleName, companyName } = names
+  const sectorName = names.sectorName ?? new Map(Object.entries(SECTORS).filter(([k]) => k !== 'outros'))
+  const MIN = names.minGroup ?? 5
+  type Row = LayoutRow
 
   // tamanho da bolinha: camada + score dentro da camada
   const maxScore = new Map<string, number>()
@@ -80,25 +101,25 @@ function compute(db: DB, lens: PeopleLens): PeopleLayout {
   for (const r of rows) if (r.company && companyName.has(r.company)) companyCount.set(r.company, (companyCount.get(r.company) ?? 0) + 1)
   // periferia nunca se mistura com quem você conhece: vai pra clusters próprios (e fica longe)
   const fallback = (r: Row) => (r.tier === 'periferia' ? (SOURCE_NAME[r.source] ? `p:${r.source}` : 'r:periferia')
-    : r.sector && r.sector !== 'outros' && r.sector in SECTORS ? `s:${r.sector}` : SOURCE_NAME[r.source] ? `f:${r.source}` : `r:${r.tier}`)
+    : r.sector && sectorName.has(r.sector) ? `s:${r.sector}` : SOURCE_NAME[r.source] ? `f:${r.source}` : `r:${r.tier}`)
   for (const r of rows) {
     if (r.circle && circleName.has(r.circle)) push(`c:${r.circle}`, r)
-    else if (r.company && (companyCount.get(r.company) ?? 0) >= 5) push(`e:${r.company}`, r)
+    else if (r.company && (companyCount.get(r.company) ?? 0) >= MIN) push(`e:${r.company}`, r)
     else push(fallback(r), r)
   }
   // círculo pequeno demais: a pessoa vai pra empresa ou pro grupo de reserva dela
   for (const [k, rs] of [...groups]) {
-    if (!k.startsWith('c:') || rs.length >= 5) continue
+    if (!k.startsWith('c:') || rs.length >= MIN) continue
     groups.delete(k)
-    for (const r of rs) push(r.company && (companyCount.get(r.company) ?? 0) >= 5 ? `e:${r.company}` : fallback(r), r)
+    for (const r of rs) push(r.company && (companyCount.get(r.company) ?? 0) >= MIN ? `e:${r.company}` : fallback(r), r)
   }
   // empresa que ficou pequena (quem é de lá já estava num círculo): reserva também
   for (const [k, rs] of [...groups]) {
-    if (!k.startsWith('e:') || rs.length >= 5) continue
+    if (!k.startsWith('e:') || rs.length >= MIN) continue
     groups.delete(k)
     for (const r of rs) push(fallback(r), r)
   }
-  const REST_NAME: Record<string, string> = { proximo: 'Outros próximos', conhecido: 'Outros conhecidos', periferia: 'Periferia' }
+  const REST_NAME: Record<string, string> = { proximo: 'Outros próximos', conhecido: 'Outros conhecidos', periferia: 'Periferia', ...names.restName }
 
   // ── cada cluster: girassol em volta do rótulo (mais relação = mais perto) ───
   type Local = { rows: Row[]; dx: number[]; dy: number[]; rr: number[]; R: number }
@@ -151,7 +172,7 @@ function compute(db: DB, lens: PeopleLens): PeopleLayout {
     const kind = k.startsWith('c:') ? 'circle' : k.startsWith('e:') ? 'company' : 'rest'
     const id = k.slice(2)
     const name = k.startsWith('c:') ? circleName.get(id)! : k.startsWith('e:') ? companyName.get(id)!
-      : k.startsWith('s:') ? SECTORS[id as keyof typeof SECTORS] : k.startsWith('f:') ? SOURCE_NAME[id]
+      : k.startsWith('s:') ? sectorName.get(id)! : k.startsWith('f:') ? SOURCE_NAME[id]
       : k.startsWith('p:') ? `Periferia · ${SOURCE_NAME[id].replace(/^(Pelo|Do|Da sua|Dos?) /, '')}` : REST_NAME[id]
     out.clusters.push({
       key: id, kind, name,

@@ -1,31 +1,27 @@
 'use client'
-import { GitMerge, HardDriveDownload, MessageCircle, Network, PanelLeftClose, PanelLeftOpen, Settings, type LucideIcon } from 'lucide-react'
+import { GitMerge, HardDriveDownload, MessageCircle, Network, PanelLeftClose, PanelLeftOpen, Settings, Users, type LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import type { ShellData } from '@/lib/shell-data'
 import { KithMark } from '../kith-mark'
 import { ThemeToggle } from './theme'
 import { useActiveIndicator, useGlide } from './glide'
+import { isNavActive, NAV_ITEMS, type NavHref } from './nav'
 
-const NAV: { href: string; label: string; Icon: LucideIcon }[] = [
-  { href: '/chat', label: 'Chat', Icon: MessageCircle },
-  { href: '/map', label: 'Mapa', Icon: Network },
-  { href: '/matches', label: 'Revisar', Icon: GitMerge },
-  { href: '/import', label: 'Importar', Icon: HardDriveDownload },
-  { href: '/settings', label: 'Configurações', Icon: Settings },
-]
-
-function isActive(path: string, href: string) {
-  // pessoa, empresa e círculo são detalhes do mapa
-  if (href === '/map') return path === '/map' || /^\/(contacts|companies|circles)\//.test(path)
-  return path === href || path.startsWith(href + '/')
-}
+const ICONS = {
+  '/chat': MessageCircle,
+  '/map': Network,
+  '/network': Users,
+  '/matches': GitMerge,
+  '/import': HardDriveDownload,
+  '/settings': Settings,
+} satisfies Record<NavHref, LucideIcon>
 
 export default function Sidebar({ data, collapsed, onToggle }: { data: ShellData; collapsed: boolean; onToggle: () => void }) {
   const path = usePathname()
   const nav = useGlide()
   const navRef = nav.host
-  const activeIndex = NAV.findIndex((n) => isActive(path, n.href))
+  const activeIndex = NAV_ITEMS.findIndex((item) => isNavActive(path, item.href))
   const indicator = useActiveIndicator(navRef, activeIndex, [collapsed])
 
   const initial = (data.self ?? 'K').trim()[0]?.toUpperCase()
@@ -55,8 +51,9 @@ export default function Sidebar({ data, collapsed, onToggle }: { data: ShellData
       <div ref={navRef} className="kith-sidebar__nav" {...nav.bind}>
         {nav.box && <span className="kith-glide" style={{ transform: `translateY(${nav.box.top}px)`, height: nav.box.height }} />}
         {activeIndex >= 0 && !collapsed && <span ref={indicator} className="kith-sidebar__indicator" />}
-        {NAV.map(({ href, label, Icon }) => {
-          const active = isActive(path, href)
+        {NAV_ITEMS.map(({ href, label }) => {
+          const Icon = ICONS[href]
+          const active = isNavActive(path, href)
           return (
             <Link key={href} href={href} data-glide aria-current={active ? 'page' : undefined} title={collapsed ? label : undefined}
               className="kith-sidebar__item" data-active={active || undefined}>
