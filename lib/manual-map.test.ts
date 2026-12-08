@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildMapGraph, DEFAULT_OPTIONS } from './map-graph'
-import { circleKey, companyKey, manualMapModel, manualPeopleLayout, manualProModel, sectorKey, tierOf } from './manual-map'
+import { buildProGraph } from './pro-graph'
+import { circleKey, companyKey, companyMembers, manualMapModel, manualPeopleLayout, manualProModel, sectorKey, tierOf } from './manual-map'
 import type { Person } from './manual-network'
 
 let next = 1
@@ -85,6 +86,24 @@ describe('modelo profissional', () => {
     expect(pro.sectors.at(-1)!.companies.map((x) => x.name)).toEqual(['Padaria'])
     expect(sectorKey('Agro')).toBe('m:agro')
     expect(pro.totals.companies).toBe(2)
+  })
+
+  it('setor novo aparece mesmo sem empresa, e a empresa entra em todo setor que alguém dela marcou', () => {
+    const agro = pro.sectors.find((s) => s.key === 'm:agro')!
+    expect(agro).toMatchObject({ label: 'Agro', totalCompanies: 0 })
+    expect(agro.companies).toEqual([expect.objectContaining({ key: '~solo:m:agro', name: 'Sem empresa', people: 1 })])
+    expect(companyMembers([a, b, c, d], '~solo:m:agro').map((p) => p.id)).toEqual([d.id])
+    const saude = pro.sectors.find((s) => s.key === 'saude')!
+    expect(saude.companies.map((x) => x.key)).toEqual([companyKey('Acme')])
+    expect(saude.companies[0].sector).toBe('tech') // principal continua sendo o mais marcado
+  })
+
+  it('no grafo, cada setor vira uma seção e nenhum nó repete id', () => {
+    const g = buildProGraph(pro, manualMapModel([a, b, c, d]), DEFAULT_OPTIONS)
+    const ids = g.nodes.map((n) => n.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    const sections = g.nodes.filter((n) => n.type === 'section').map((n) => (n.data as { sectorKey?: string }).sectorKey)
+    expect(sections).toEqual(expect.arrayContaining(['tech', 'saude', 'm:agro', 'outros']))
   })
 
   it('decisores pela experiência da ficha', () => {

@@ -127,7 +127,9 @@ export const CompanyNodeView = memo(function CompanyNodeView({ data }: NodeProps
     <div className="map-card map-company" style={tone(data.tone)} data-best={data.bestTier}>
       <Handles />
       <div className="flex items-start justify-between gap-2">
-        <CompanyLogo name={data.name} logoFile={data.logoFile} domain={data.domain} size={30} />
+        {data.key.startsWith('~solo:')
+          ? <span className="company-logo" style={{ width: 30, height: 30 }} title="Pessoas deste setor sem empresa na ficha"><UsersRound size={15} /></span>
+          : <CompanyLogo name={data.name} logoFile={data.logoFile} domain={data.domain} size={30} />}
         <div className="min-w-0 flex-1">
           <div className="map-person-name !text-[15px]" title={data.name}>{data.name}</div>
           <div className="map-person-meta">{data.subsector ? SUBSECTORS[data.subsector] : `${data.people} pessoas`}</div>

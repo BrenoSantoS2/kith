@@ -33,8 +33,8 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
   }
   const model = manualMapModel(people)
   const pro = manualProModel(people)
-  // sem nenhuma empresa nas fichas, o Profissional fica vazio: some
-  const hasPro = pro.totals.companies > 0
+  // sem nenhuma empresa nem setor nas fichas, o Profissional fica vazio: some
+  const hasPro = pro.sectors.length > 0
   return (
     <div className="h-full">
       <MindMap model={model} pro={pro} people={people} hasPro={hasPro} initialFocus={parseFocus(focus)}

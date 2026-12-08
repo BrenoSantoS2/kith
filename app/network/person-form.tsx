@@ -1,12 +1,21 @@
 'use client'
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useMemo, useState, type FormEvent } from 'react'
 import { DimensionField, MultiField } from './fields'
-import { draftToInput, type Draft } from './format'
+import { draftToInput, sameText, type Draft } from './format'
 import { CAPITAL_ACCESS, CIRCLES, CLOSENESS, EXPERIENCE, NETWORK_SIZE, RELATIONSHIPS, SECTORS } from './suggestions'
 import type { PersonInput } from './types'
 
-export function PersonForm({ initial, submitLabel, busy, error, onSave, onCancel }: {
+/** Sugestões fixas mais o que você já escreveu em outras fichas (setores e grupos novos voltam como atalho). */
+function withKnown(base: readonly string[], known: readonly string[] | undefined): string[] {
+  const out = [...base]
+  for (const value of known ?? []) if (value.trim() && !out.some((item) => sameText(item, value))) out.push(value.trim())
+  return out
+}
+
+export function PersonForm({ initial, submitLabel, busy, error, onSave, onCancel, known }: {
   initial: Draft
+  /** valores já usados nas fichas, para sugerir junto com os fixos */
+  known?: { sectors?: readonly string[]; circles?: readonly string[] }
   submitLabel: string
   busy: boolean
   error: string | null
@@ -17,6 +26,8 @@ export function PersonForm({ initial, submitLabel, busy, error, onSave, onCancel
   const [localError, setLocalError] = useState<string | null>(null)
   const errorId = useId()
   const shown = localError ?? error
+  const sectorSuggestions = useMemo(() => withKnown(SECTORS, known?.sectors), [known?.sectors])
+  const circleSuggestions = useMemo(() => withKnown(CIRCLES, known?.circles), [known?.circles])
 
   function set<K extends keyof Draft>(key: K, value: Draft[K]) {
     setDraft((current) => ({ ...current, [key]: value }))
@@ -70,9 +81,9 @@ export function PersonForm({ initial, submitLabel, busy, error, onSave, onCancel
       <div className="net-block">
         <h3>Grupos e setores</h3>
         <p>Pode marcar vários. Sugestão não cria grupo, relação nem setor sozinho.</p>
-        <MultiField label="Grupos" suggestions={CIRCLES} values={draft.circles} onChange={(circles) => set('circles', circles)} />
+        <MultiField label="Grupos" suggestions={circleSuggestions} values={draft.circles} onChange={(circles) => set('circles', circles)} />
         <MultiField label="Relacionamento" suggestions={RELATIONSHIPS} values={draft.relationshipTypes} onChange={(relationshipTypes) => set('relationshipTypes', relationshipTypes)} />
-        <MultiField label="Setores" suggestions={SECTORS} values={draft.sectors} onChange={(sectors) => set('sectors', sectors)} />
+        <MultiField label="Setores" suggestions={sectorSuggestions} values={draft.sectors} onChange={(sectors) => set('sectors', sectors)} />
       </div>
 
       <div className="net-block">

@@ -5,7 +5,7 @@ import { ChevronDown, ChevronRight, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { toneFor, type MapOptions, type MapSelection } from '@/lib/map-graph'
 import type { MapModel, MapPerson } from '@/lib/map-model'
-import { companyKey, tierOf } from '@/lib/manual-map'
+import { companyMembers, isSoloKey, tierOf } from '@/lib/manual-map'
 import type { Person } from '@/lib/manual-network'
 import { SECTOR_TONES } from '@/lib/pro-graph'
 import type { ProCompany, ProModel } from '@/lib/pro-model'
@@ -80,7 +80,7 @@ function ProList({ pro, people, options, f, selection, onSelect }: { pro: ProMod
         </Group>
       )}
       {sectors.map(({ s, list }, i) => (
-        <Group key={s.key} title={s.label} caption={`${s.known} conhecidos · ${list.length} empresas`} tone={SECTOR_TONES[s.key] ?? toneFor(s.key)} defaultOpen={i < 3 || !!f}
+        <Group key={s.key} title={s.label} caption={`${s.known} conhecidos · ${list.filter((c) => !isSoloKey(c.key)).length} empresas`} tone={SECTOR_TONES[s.key] ?? toneFor(s.key)} defaultOpen={i < 3 || !!f}
           onTitle={() => onSelect({ kind: 'sector', key: s.key })}>
           <Paged items={list} render={(c) => <CompanyRow key={c.key} c={c} people={people} selection={selection} onSelect={onSelect} />} />
         </Group>
@@ -91,7 +91,7 @@ function ProList({ pro, people, options, f, selection, onSelect }: { pro: ProMod
 
 function CompanyRow({ c, people, selection, onSelect }: { c: ProCompany; people: Person[]; selection: MapSelection | null; onSelect: (s: MapSelection) => void }) {
   const [open, setOpen] = useState(false)
-  const members = useMemo(() => people.filter((p) => p.company?.trim() && companyKey(p.company) === c.key), [people, c.key])
+  const members = useMemo(() => companyMembers(people, c.key), [people, c.key])
   const selected = selection?.kind === 'company' && selection.key === c.key
   return (
     <div className="border-b border-line last:border-0">

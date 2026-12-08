@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { createPerson, listPeople, messageOf } from './api'
-import { emptyDraft, fmtDay, isDue, matchesQuery, peopleLabel, sortPeople } from './format'
+import { emptyDraft, fmtDay, isDue, knownTags, matchesQuery, peopleLabel, sortPeople } from './format'
 import { PersonForm } from './person-form'
 import type { Person } from './types'
 
@@ -34,6 +34,7 @@ export default function NetworkHome() {
     return () => { live = false }
   }, [tick])
 
+  const known = useMemo(() => knownTags(people), [people])
   const shown = useMemo(() => sortPeople(people).filter((person) => matchesQuery(person, query)), [people, query])
 
   async function save(input: Parameters<typeof createPerson>[0]) {
@@ -61,7 +62,7 @@ export default function NetworkHome() {
       <section className="net-card" aria-labelledby="net-new">
         <h2 id="net-new">Nova pessoa</h2>
         <p className="net-note">Nada é importado. O cadastro existe quando você salva.</p>
-        <PersonForm initial={emptyDraft()} submitLabel="Cadastrar" busy={saving} error={saveError} onSave={save} />
+        <PersonForm initial={emptyDraft()} submitLabel="Cadastrar" busy={saving} error={saveError} onSave={save} known={known} />
       </section>
 
       <section className="panel net-list" aria-busy={status === 'loading'} aria-labelledby="net-people">

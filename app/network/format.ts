@@ -189,3 +189,13 @@ function uniqueText(values: string[]): string[] {
 function fold(value: string): string {
   return value.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{M}/gu, '')
 }
+
+/** Setores e grupos que já aparecem nas fichas, na ordem em que surgem, sem repetir. */
+export function knownTags(people: readonly Pick<Person, 'sectors' | 'circles'>[]): { sectors: string[]; circles: string[] } {
+  const pick = (lists: string[][]) => {
+    const out: string[] = []
+    for (const list of lists) for (const v of list) if (v.trim() && !out.some((o) => sameText(o, v))) out.push(v.trim())
+    return out
+  }
+  return { sectors: pick(people.map((p) => p.sectors)), circles: pick(people.map((p) => p.circles)) }
+}

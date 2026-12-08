@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { addInteraction, listInteractions, listPeople, messageOf, updatePerson } from '../api'
 import { ExternalLink } from '../fields'
-import { calendarDay, fmtDay, interactionInput, isDue, parseId, personToDraft, sortInteractions, todayISO } from '../format'
+import { calendarDay, fmtDay, interactionInput, isDue, knownTags, parseId, personToDraft, sortInteractions, todayISO } from '../format'
 import { PersonForm } from '../person-form'
 import type { Interaction, Person, PersonInput } from '../types'
 
@@ -19,6 +19,7 @@ export default function PersonView({ id }: { id: string }) {
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [known, setKnown] = useState<ReturnType<typeof knownTags>>()
 
   useEffect(() => {
     const numericId = parseId(id)
@@ -33,6 +34,7 @@ export default function PersonView({ id }: { id: string }) {
       try {
         const people = await listPeople()
         if (!live) return
+        setKnown(knownTags(people))
         const person = people.find((item) => item.id === numericId)
         if (!person) {
           setPhase({ kind: 'missing' })
@@ -139,6 +141,7 @@ export default function PersonView({ id }: { id: string }) {
             busy={saving}
             error={saveError}
             onSave={save}
+            known={known}
             onCancel={() => { setSaveError(null); setEditing(false) }}
           />
         </div>

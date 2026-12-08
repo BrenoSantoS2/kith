@@ -1,7 +1,9 @@
 import { DECISION_LEVELS } from './taxonomy'
-import { LAYOUT as L, YOU_ID, companyNodeId, personNodeId, sectorNodeId, type CompanyNode, type MapEdge, type MapGraph, type MapNode, type MapOptions, type PersonNode, type SectionNode } from './map-graph'
+import { LAYOUT as L, YOU_ID, toneFor, companyNodeId, personNodeId, sectorNodeId, type CompanyNode, type MapEdge, type MapGraph, type MapNode, type MapOptions, type PersonNode, type SectionNode } from './map-graph'
 import type { MapModel } from './map-model'
 import type { ProCompany, ProModel, ProPerson } from './pro-model'
+
+const isSolo = (key: string) => key.startsWith('~solo:')
 
 // Mapa profissional: você no centro e as seções (setores com empresas, decisores) encaixadas ao redor,
 // as mais fortes mais perto. Decisores preferem a esquerda, setores começam pela direita.
@@ -62,18 +64,21 @@ export function buildProGraph(pro: ProModel, social: MapModel, options: MapOptio
   // ── direita: setores com empresas ────────────────────────────────────────
   const sectors = pro.sectors.filter((s) => options.showCompanies || s.key !== 'outros')
   const companyIds = new Set<string>()
-  type Sec = { key: string; label: string; tone: string; list: ProCompany[]; more: number; cols: number; w: number; h: number; known: number }
+  type Sec = { key: string; label: string; tone: string; list: ProCompany[]; more: number; cols: number; w: number; h: number; known: number; caption: string }
   const secs: Sec[] = []
   for (const s of sectors) {
     const visible = s.companies.filter((c) => companyVisible(c, options.lens))
     if (!visible.length) continue
     const list = visible.slice(0, CO.perSector)
-    const more = Math.max(0, (options.lens === 'todos' ? s.totalCompanies : visible.length) - list.length)
+    const more = Math.max(0, visible.length - list.length)
     const cards = list.length + (more > 0 ? 1 : 0)
     const cols = cards <= 3 ? cards : cards <= 6 ? 2 : 3
     const rows = Math.ceil(cards / cols)
+    const real = visible.filter((c) => !isSolo(c.key)).length
+    const solo = visible.find((c) => isSolo(c.key))
+    const caption = [real ? `${real} ${real === 1 ? 'empresa' : 'empresas'}` : null, solo ? `${solo.people} sem empresa` : null].filter(Boolean).join(' · ')
     secs.push({
-      key: s.key, label: s.label, tone: SECTOR_TONES[s.key] ?? '#7C8590', list, more, cols, known: s.known,
+      key: s.key, label: s.label, tone: SECTOR_TONES[s.key] ?? toneFor(s.key), list, more, cols, known: s.known, caption,
       w: cols * CO.width + (cols - 1) * L.cardGap + 2 * L.pad, h: SEC_HEAD + rows * CO.height + (rows - 1) * L.cardGap + L.pad,
     })
   }
@@ -98,11 +103,13 @@ export function buildProGraph(pro: ProModel, social: MapModel, options: MapOptio
     const id = sectorNodeId(s.key)
     nodes.push({
       id, type: 'section', position: { x: spot.x, y: spot.y }, width: s.w, height: s.h, selectable: false,
-      data: { kind: 'section', role: 'sector', label: s.label, count: s.known, caption: `${s.list.length + s.more} empresas`, tone: s.tone, circleKey: null, circleKind: null, sectorKey: s.key },
+      data: { kind: 'section', role: 'sector', label: s.label, count: s.known, caption: s.caption, tone: s.tone, circleKey: null, circleKind: null, sectorKey: s.key },
     } as SectionNode)
     s.list.forEach((c, i) => {
-      const nid = companyNodeId(c.key)
-      companyIds.add(c.key)
+      // a mesma empresa pode estar em vários setores; o nó principal (o do link e da busca) fica no setor dela
+      const primary = c.sector === s.key
+      const nid = primary ? companyNodeId(c.key) : `${companyNodeId(c.key)}@${s.key}`
+      if (primary) companyIds.add(c.key)
       nodes.push({
         id: nid, type: 'company', parentId: id, extent: 'parent', width: CO.width, height: CO.height,
         position: { x: L.pad + (i % s.cols) * (CO.width + L.cardGap), y: SEC_HEAD + Math.floor(i / s.cols) * (CO.height + L.cardGap) },

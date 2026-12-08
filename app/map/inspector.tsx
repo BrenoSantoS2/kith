@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { toneFor, type MapSelection } from '@/lib/map-graph'
 import type { MapCircle, MapModel } from '@/lib/map-model'
 import type { Person } from '@/lib/manual-network'
-import { circleKey, companyKey, sectorKey, tierOf } from '@/lib/manual-map'
+import { circleKey, companyKey, companyMembers, isSoloKey, sectorKey, SOLO_NAME, tierOf } from '@/lib/manual-map'
 import type { ProModel } from '@/lib/pro-model'
 import { SECTOR_TONES } from '@/lib/pro-graph'
 import { Avatar } from '../avatar'
@@ -151,16 +151,17 @@ function CirclePanel({ model, people, circleKey: key, onSelect }: { model: MapMo
 
 function CompanyPanel({ pro, people, companyKey: key, onSelect }: { pro: ProModel; people: Person[]; companyKey: string; onSelect: (s: MapSelection) => void }) {
   const company = pro.sectors.flatMap((s) => s.companies).find((c) => c.key === key)
-  const members = people.filter((p) => p.company?.trim() && companyKey(p.company) === key)
+  const members = companyMembers(people, key)
   if (!members.length) return <div className="label p-6">ninguém da sua rede nessa empresa</div>
+  const solo = isSoloKey(key)
   const sector = company ? pro.sectors.find((s) => s.key === company.sector) : undefined
   return (
     <div className="space-y-6 p-6">
       <div className="pr-8">
         <div className="label mb-2 flex items-center gap-2">
-          <span className="size-2.5 rounded-pill" style={{ background: SECTOR_TONES[company?.sector ?? ''] ?? toneFor(key) }} /><Building2 size={12} /> empresa
+          <span className="size-2.5 rounded-pill" style={{ background: SECTOR_TONES[company?.sector ?? ''] ?? toneFor(key) }} /><Building2 size={12} /> {solo ? 'sem empresa' : 'empresa'}
         </div>
-        <h2 className="truncate text-lead">{company?.name ?? members[0].company}</h2>
+        <h2 className="truncate text-lead">{solo ? `${SOLO_NAME} em ${sector?.label ?? 'este setor'}` : company?.name ?? members[0].company}</h2>
         {sector && <button type="button" className="label mt-1 hover:text-ink" onClick={() => onSelect({ kind: 'sector', key: sector.key })}>{sector.label}</button>}
       </div>
       <div className="grid grid-cols-3 gap-x-4">
@@ -169,7 +170,7 @@ function CompanyPanel({ pro, people, companyKey: key, onSelect }: { pro: ProMode
         <Stat label="decisores" value={company?.decisionMakers ?? 0} />
       </div>
       <div>
-        <div className="label mb-2">quem está lá</div>
+        <div className="label mb-2">{solo ? 'marcaram o setor e não têm empresa na ficha' : 'quem está lá'}</div>
         <MemberList people={members} onSelect={onSelect} />
       </div>
     </div>
@@ -178,7 +179,7 @@ function CompanyPanel({ pro, people, companyKey: key, onSelect }: { pro: ProMode
 
 function SectorPanel({ pro, sectorKey: key, onSelect }: { pro: ProModel; sectorKey: string; onSelect: (s: MapSelection) => void }) {
   const s = pro.sectors.find((x) => x.key === key)
-  if (!s) return <div className="label p-6">setor sem empresas na sua rede</div>
+  if (!s) return <div className="label p-6">ninguém da sua rede nesse setor</div>
   return (
     <div className="space-y-6 p-6">
       <div className="pr-8">
@@ -195,7 +196,7 @@ function SectorPanel({ pro, sectorKey: key, onSelect }: { pro: ProModel; sectorK
           <li key={c.key}>
             <button type="button" onClick={() => onSelect({ kind: 'company', key: c.key })} className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-stone-200">
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px] text-ink">{c.name}</span>
+                <span className={`block truncate text-[14px] ${isSoloKey(c.key) ? 'text-metal-700 italic' : 'text-ink'}`}>{c.name}</span>
                 <span className="label block !text-[11px]">{c.people} pessoa{c.people > 1 ? 's' : ''}{c.decisionMakers ? ` · ${c.decisionMakers} decisores` : ''}</span>
               </span>
               {c.close > 0 && <span className="chip !px-2 !py-0 !text-[10px]" data-tier="proximo">{c.close} próx</span>}

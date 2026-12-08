@@ -12,17 +12,21 @@ import {
   type NodeMouseHandler, type OnNodeDrag, type XYPosition,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { ChevronDown, ChevronUp, List, LocateFixed, Maximize, Minus, Network, Plus, RotateCcw, Search, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, List, LocateFixed, Maximize, Minus, Network, Plus, RotateCcw, Search, Sparkles, UserPlus, X } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
-  buildMapGraph, DEFAULT_OPTIONS, neighborhood, nodeIdForSelection, searchMap, selectionForNode,
+  buildMapGraph, DEFAULT_OPTIONS, neighborhood, toneFor, nodeIdForSelection, personNodeId, searchMap, selectionForNode,
   type Lens, type MapEdge, type MapNode, type MapOptions, type MapSelection,
 } from '@/lib/map-graph'
 import type { MapModel } from '@/lib/map-model'
 import { buildProGraph, SECTOR_TONES } from '@/lib/pro-graph'
 import type { ProModel } from '@/lib/pro-model'
 import type { Person } from '@/lib/manual-network'
+import { isSoloKey } from '@/lib/manual-map'
+import AiChat from './ai-chat'
 import { FloatingEdge } from './floating-edge'
+import NewPersonDialog, { type NewPersonPrefill } from './new-person'
 import { GlidePillTabs } from '@/components/microkit/glide-pill-tabs'
 import Inspector from './inspector'
 import ListView from './list-view'
@@ -200,7 +204,47 @@ function Canvas({ model, pro, people: roster, hasPro, initialFocus, initialView,
     requestAnimationFrame(() => centerOn(sel))
   }, [nodes, initialized, centerOn])
 
-  const toolbar = <Toolbar model={model} pro={pro} hasPro={hasPro} options={options} onOptions={changeOptions} hiddenCircles={isList ? 0 : graph.hiddenCircles} onJump={jump} />
+  // ── abrir uma pessoa vinda de fora do mapa (chat ou cadastro novo) ─────────
+  // No Profissional só decisores viram card: se a pessoa não está no grafo, troca pro Social, onde todo mundo aparece.
+  const openPerson = useCallback((id: number) => {
+    const sel: MapSelection = { kind: 'person', id }
+    if (!isList && options.mode === 'pro' && !graph.nodes.some((n) => n.id === personNodeId(id))) {
+      pendingJump.current = sel
+      setSelection(sel)
+      changeOptions({ ...options, mode: 'social' })
+      const url = new URL(window.location.href)
+      url.searchParams.set('focus', `person:${id}`)
+      window.history.replaceState(null, '', url)
+      return
+    }
+    pendingJump.current = isList || options.mode === 'pessoas' ? null : sel
+    select(sel)
+  }, [isList, options, graph.nodes, changeOptions, select])
+
+  const router = useRouter()
+  const [chatOpen, setChatOpen] = useState(false)
+  const [newPerson, setNewPerson] = useState<NewPersonPrefill | null>(null)
+  const created = useRef<number | null>(null)
+  // depois de cadastrar, o servidor manda o mapa de novo; quando a pessoa chega na lista, abre ela
+  useEffect(() => {
+    const id = created.current
+    if (id == null || !roster.some((p) => p.id === id)) return
+    created.current = null
+    openPerson(id)
+  }, [roster, openPerson])
+  const startNewPerson = useCallback(() => setNewPerson(prefillFor(selection, pro, model)), [selection, pro, model])
+
+  const toolbar = <Toolbar model={model} pro={pro} hasPro={hasPro} options={options} onOptions={changeOptions} hiddenCircles={isList ? 0 : graph.hiddenCircles} onJump={jump}
+    onNewPerson={startNewPerson} chatOpen={chatOpen} onChat={() => setChatOpen((v) => !v)} />
+  const overlays = (
+    <>
+      {chatOpen && <AiChat people={roster} onPerson={openPerson} onClose={() => setChatOpen(false)} />}
+      {newPerson && (
+        <NewPersonDialog people={roster} prefill={newPerson} onClose={() => setNewPerson(null)}
+          onCreated={(p) => { setNewPerson(null); created.current = p.id; router.refresh() }} />
+      )}
+    </>
+  )
 
   if (isList) {
     return (
@@ -208,6 +252,7 @@ function Canvas({ model, pro, people: roster, hasPro, initialFocus, initialView,
         <div className="map-list-toolbar">{toolbar}</div>
         <ListView model={model} pro={pro} people={roster} options={options} selection={selection} onSelect={(s) => select(s)} />
         {selection && <Inspector model={model} pro={pro} people={roster} selection={selection} onSelect={(s) => select(s)} onClose={() => select(null)} />}
+        {overlays}
       </div>
     )
   }
@@ -215,7 +260,7 @@ function Canvas({ model, pro, people: roster, hasPro, initialFocus, initialView,
   // toolbar no mesmo lugar da árvore nos dois modos: trocar Profissional/Social/Pessoas só remonta o canvas
   const people = options.mode === 'pessoas'
   return (
-    <div className={`map-canvas ${hood && !people ? 'has-focus' : ''}`}>
+    <div className={`map-canvas ${hood && !people ? 'has-focus' : ''} ${chatOpen ? 'has-chat' : ''}`}>
       <div className="map-toolbar">{toolbar}</div>
       {people ? (
         <PeopleCanvas lens={options.lens} shifted={!!selection}
@@ -267,6 +312,7 @@ function Canvas({ model, pro, people: roster, hasPro, initialFocus, initialView,
       )}
 
       {selection && <Inspector model={model} pro={pro} people={roster} selection={selection} onSelect={(s) => select(s, !people)} onClose={() => select(null)} />}
+      {overlays}
     </div>
   )
 }
@@ -281,10 +327,11 @@ function searchPro(pro: ProModel, query: string, limit = 8) {
   if (!q) return []
   const hits: { selection: MapSelection; label: string; detail: string; tone: string; rank: number }[] = []
   for (const s of pro.sectors) {
-    if (foldText(s.label).includes(q)) hits.push({ selection: { kind: 'sector', key: s.key }, label: s.label, detail: `setor · ${s.known} conhecidos`, tone: SECTOR_TONES[s.key], rank: 0 })
+    if (foldText(s.label).includes(q)) hits.push({ selection: { kind: 'sector', key: s.key }, label: s.label, detail: `setor · ${s.known} conhecidos`, tone: SECTOR_TONES[s.key] ?? toneFor(s.key), rank: 0 })
     for (const c of s.companies) {
+      if (c.key.startsWith('~solo:')) continue
       const i = foldText(c.name).indexOf(q)
-      if (i >= 0) hits.push({ selection: { kind: 'company', key: c.key }, label: c.name, detail: `${c.people} pessoas`, tone: SECTOR_TONES[s.key], rank: i === 0 ? 0 : 2 })
+      if (i >= 0) hits.push({ selection: { kind: 'company', key: c.key }, label: c.name, detail: `${c.people} pessoas`, tone: SECTOR_TONES[s.key] ?? toneFor(s.key), rank: i === 0 ? 0 : 2 })
     }
   }
   for (const p of Object.values(pro.people)) {
@@ -317,8 +364,28 @@ function searchAll(pro: ProModel, model: MapModel, query: string, limit = 10) {
   return out
 }
 
-function Toolbar({ model, pro, hasPro, options, onOptions, hiddenCircles, onJump }: {
+/** O que já vem marcado na ficha nova, pelo que está selecionado no mapa. */
+function prefillFor(sel: MapSelection | null, pro: ProModel, model: MapModel): NewPersonPrefill {
+  if (sel?.kind === 'sector' && sel.key !== 'outros') {
+    const s = pro.sectors.find((x) => x.key === sel.key)
+    if (s) return { sectors: [s.label], hint: `Já vem com o setor ${s.label}. Só o nome é obrigatório.` }
+  }
+  if (sel?.kind === 'company') {
+    const s = pro.sectors.find((x) => x.companies.some((c) => c.key === sel.key))
+    const c = s?.companies.find((x) => x.key === sel.key)
+    if (c && isSoloKey(c.key) && s) return { sectors: [s.label], hint: `Já vem com o setor ${s.label}. Só o nome é obrigatório.` }
+    if (c) return { company: c.name, ...(s && s.key !== 'outros' ? { sectors: [s.label] } : {}), hint: `Já vem com a empresa ${c.name}. Só o nome é obrigatório.` }
+  }
+  if (sel?.kind === 'circle') {
+    const c = model.circles.find((x) => x.key === sel.key && x.kind === 'grupos')
+    if (c) return { circles: [c.name], hint: `Já vem no grupo ${c.name}. Só o nome é obrigatório.` }
+  }
+  return {}
+}
+
+function Toolbar({ model, pro, hasPro, options, onOptions, hiddenCircles, onJump, onNewPerson, chatOpen, onChat }: {
   model: MapModel; pro: ProModel; hasPro: boolean; options: MapOptions; onOptions: (o: MapOptions) => void; hiddenCircles: number; onJump: (s: MapSelection) => void
+  onNewPerson: () => void; chatOpen: boolean; onChat: () => void
 }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -381,6 +448,9 @@ function Toolbar({ model, pro, hasPro, options, onOptions, hiddenCircles, onJump
           ...(options.mode === 'pro' ? [] : [{ key: 'pessoas' as const, label: 'Expandida', title: 'Todo mundo, em grupos ligados a você' }]),
         ]} />
 
+
+      <button type="button" className="map-tool-btn" onClick={onNewPerson} title="Cadastrar uma pessoa sem sair do mapa"><UserPlus size={14} />Nova pessoa</button>
+      <button type="button" className="map-tool-btn" data-on={chatOpen || undefined} aria-pressed={chatOpen} onClick={onChat} title="Descreva uma situação e a IA indica quem da sua rede pode ajudar"><Sparkles size={14} />Perguntar à IA</button>
 
       {hiddenCircles > 0 && <span className="label self-center !text-[11px]">+{hiddenCircles} {isPro ? 'setores' : 'círculos'} fora</span>}
     </div>

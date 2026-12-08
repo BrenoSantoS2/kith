@@ -1,4 +1,3 @@
-import type { Sector } from './taxonomy'
 
 // Dados do mapa profissional: setores -> empresas -> pessoas, mais os decisores que você conhece.
 
@@ -10,7 +9,8 @@ export type ProCompany = {
   key: string; name: string; sector: string; subsector: string | null; people: number; known: number; close: number
   decisionMakers: number; bestTier: string; score: number; logoFile: string | null; domain: string | null; top: { id: number; name: string; photoId: number | null; tier: string }[]
 }
-export type ProSector = { key: Sector; label: string; people: number; known: number; companies: ProCompany[]; totalCompanies: number }
+/** key: chave de SECTORS ou 'm:<slug>' para setor escrito à mão */
+export type ProSector = { key: string; label: string; people: number; known: number; companies: ProCompany[]; totalCompanies: number }
 export type ProModel = {
   sectors: ProSector[]
   decisionMakers: ProPerson[]

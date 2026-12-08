@@ -14,7 +14,7 @@ export default function SettingsPage() {
       <section className="ks-sec">
         <div className="ks-sec__head"><h2>Seus dados</h2></div>
         <p className="ks-sec__lead">
-          As fichas e as anotações ficam no seu banco Postgres. Nenhum dado vai para o Kith, para o LinkedIn ou para uma IA.
+          As fichas e as anotações ficam no seu banco Postgres. Nada vai para o Kith nem para o LinkedIn. Só quando você usa o chat do mapa, as fichas e anotações vão para o OpenCode Go (DeepSeek V4.1 Flash) para responder a pergunta.
           Baixe uma cópia de tudo de vez em quando.
         </p>
         <a href="/api/network/export" className="btn btn-primary inline-flex gap-2"><Download size={14} /> Baixar backup (JSON)</a>

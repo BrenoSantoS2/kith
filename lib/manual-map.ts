@@ -39,6 +39,20 @@ export function sectorKey(label: string): string {
 }
 const NO_SECTOR = 'outros'
 
+/** Card "Sem empresa" de um setor: junta quem marcou o setor e não tem empresa na ficha. */
+export const SOLO_NAME = 'Sem empresa'
+export const soloKey = (sector: string) => `~solo:${sector}`
+export const isSoloKey = (key: string) => key.startsWith('~solo:')
+
+/** Quem está atrás de um card de empresa (ou do card "Sem empresa" de um setor). */
+export function companyMembers(people: Person[], key: string): Person[] {
+  if (isSoloKey(key)) {
+    const sector = key.slice('~solo:'.length)
+    return people.filter((p) => !p.company?.trim() && p.sectors.some((s) => sectorKey(s) === sector))
+  }
+  return people.filter((p) => !!p.company?.trim() && companyKey(p.company) === key)
+}
+
 function sectorsOf(people: Person[]) {
   const label = new Map<string, string>()
   for (const p of people) for (const s of p.sectors) {
@@ -114,22 +128,33 @@ export function manualProModel(people: Person[]): ProModel {
     companies.set(k, c)
   }
   const isDecision = (p: Person) => !!p.experience && DECISION_EXPERIENCE.has(fold(p.experience))
+  const card = (key: string, name: string, sector: string, list: Person[]): ProCompany => {
+    const close = list.filter((p) => tierOf(p.closeness) === 'proximo').length
+    const known = list.filter((p) => tierOf(p.closeness) !== 'periferia').length
+    return {
+      key, name, sector, subsector: null, people: list.length, known, close, decisionMakers: list.filter(isDecision).length,
+      bestTier: close ? 'proximo' : known ? 'conhecido' : 'periferia', score: list.reduce((s, p) => s + score(p), 0), logoFile: null, domain: null,
+      top: list.slice(0, 3).map((p) => ({ id: p.id, name: p.name, photoId: null, tier: tierOf(p.closeness) })),
+    }
+  }
+  // A empresa entra em todo setor que alguém dela marcou; o setor principal (o mais marcado) é o da cor e do link.
   const bySector = new Map<string, ProCompany[]>()
+  const push = (sector: string, c: ProCompany) => bySector.set(sector, [...(bySector.get(sector) ?? []), c])
   for (const [key, c] of companies) {
     const votes = new Map<string, number>()
-    for (const p of c.people) for (const s of p.sectors) votes.set(sectorKey(s), (votes.get(sectorKey(s)) ?? 0) + 1)
-    const sector = [...votes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? NO_SECTOR
-    const close = c.people.filter((p) => tierOf(p.closeness) === 'proximo').length
-    const known = c.people.filter((p) => tierOf(p.closeness) !== 'periferia').length
-    const best = close ? 'proximo' : known ? 'conhecido' : 'periferia'
-    const company: ProCompany = {
-      key, name: c.name, sector, subsector: null, people: c.people.length, known, close, decisionMakers: c.people.filter(isDecision).length,
-      bestTier: best, score: c.people.reduce((s, p) => s + score(p), 0), logoFile: null, domain: null,
-      top: c.people.slice(0, 3).map((p) => ({ id: p.id, name: p.name, photoId: null, tier: tierOf(p.closeness) })),
-    }
-    bySector.set(sector, [...(bySector.get(sector) ?? []), company])
+    for (const p of c.people) for (const s of new Set(p.sectors.map(sectorKey))) votes.set(s, (votes.get(s) ?? 0) + 1)
+    const ranked = [...votes.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k)
+    const company = card(key, c.name, ranked[0] ?? NO_SECTOR, c.people)
+    for (const s of ranked.length ? ranked : [NO_SECTOR]) push(s, company)
   }
   for (const list of bySector.values()) list.sort((a, b) => b.close - a.close || b.known - a.known || b.people - a.people || a.name.localeCompare(b.name, 'pt-BR'))
+  // Quem tem setor mas não tem empresa vira um card "Sem empresa" no fim do setor: setor novo aparece no mapa mesmo sem empresa.
+  const solo = new Map<string, Person[]>()
+  for (const p of sorted) {
+    if (p.company?.trim()) continue
+    for (const s of new Set(p.sectors.map(sectorKey))) solo.set(s, [...(solo.get(s) ?? []), p])
+  }
+  for (const [s, list] of solo) push(s, card(soloKey(s), SOLO_NAME, s, list))
 
   // pessoas por setor (cada setor conta a pessoa uma vez)
   const stats = new Map<string, { people: number; known: number }>()
@@ -145,7 +170,7 @@ export function manualProModel(people: Person[]): ProModel {
   const sectors: ProSector[] = [...new Set([...stats.keys(), ...bySector.keys()])].map((k) => {
     const list = bySector.get(k) ?? []
     const st = stats.get(k) ?? { people: 0, known: 0 }
-    return { key: k as ProSector['key'], label: k === NO_SECTOR ? 'Sem setor' : sectorLabel.get(k) ?? k, people: st.people, known: st.known, companies: list, totalCompanies: list.length }
+    return { key: k, label: k === NO_SECTOR ? 'Sem setor' : sectorLabel.get(k) ?? k, people: st.people, known: st.known, companies: list, totalCompanies: list.filter((c) => !isSoloKey(c.key)).length }
   }).filter((s) => s.companies.length > 0)
     .sort((a, b) => (a.key === NO_SECTOR ? 1 : 0) - (b.key === NO_SECTOR ? 1 : 0) || b.known - a.known || b.people - a.people)
 
