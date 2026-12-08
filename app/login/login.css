@@ -1,0 +1,6 @@
+.kith-login { height: 100dvh; overflow: auto; display: grid; place-items: center; padding: 16px; background: var(--color-stone-100); }
+.kith-login__card { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 16px; padding: 28px; border: 1px solid var(--color-line); border-radius: var(--radius-lg); background: var(--color-stone-50); }
+.kith-login__mark { display: inline-flex; width: 40px; height: 40px; align-items: center; justify-content: center; border-radius: 12px; background: var(--color-stone-200); color: var(--color-ink); }
+.kith-login__field { display: flex; flex-direction: column; gap: 6px; }
+.kith-login__input { height: 42px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--color-border); background: var(--color-paper); color: var(--color-ink); font-size: 16px; }
+.kith-login__error { color: var(--color-danger); font-size: 14px; }

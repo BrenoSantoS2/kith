@@ -110,7 +110,7 @@ export default function PeopleCanvas({ lens, selectedId, onSelect, onSelectGroup
   useEffect(() => {
     let off = false
     setError(false)
-    fetch(`/api/people/constellation?lens=${lens}`).then((r) => (r.ok ? r.json() : Promise.reject())).then((l: PeopleLayout) => {
+    fetch(`/api/network/constellation?lens=${lens}`).then((r) => (r.ok ? r.json() : Promise.reject())).then((l: PeopleLayout) => {
       if (off) return
       // 1º texto numa fonte custa ~20ms uma vez só: paga agora, ocioso, e não no meio de um zoom
       const warm = () => {
