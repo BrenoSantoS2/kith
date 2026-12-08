@@ -1,5 +1,0 @@
-CONVERSATION ID,CONVERSATION TITLE,FROM,SENDER PROFILE URL,TO,RECIPIENT PROFILE URLS,DATE,SUBJECT,CONTENT,FOLDER
-c1,,Eu Mesmo,https://www.linkedin.com/in/eu-mesmo,Ana Ribeiro,https://www.linkedin.com/in/ana-ribeiro,2023-05-01 12:00:00 UTC,,Oi Ana,INBOX
-c1,,Ana Ribeiro,https://www.linkedin.com/in/ana-ribeiro,Eu Mesmo,https://www.linkedin.com/in/eu-mesmo,2023-05-01 12:05:00 UTC,,Oi!,INBOX
-c2,,Recrutador X,https://www.linkedin.com/in/recrutador-x,Eu Mesmo,https://www.linkedin.com/in/eu-mesmo,2023-06-10 09:00:00 UTC,,Vaga,INBOX
-c2,,Eu Mesmo,https://www.linkedin.com/in/eu-mesmo,Recrutador X,https://www.linkedin.com/in/recrutador-x,2023-06-11 10:00:00 UTC,,Obrigado,INBOX

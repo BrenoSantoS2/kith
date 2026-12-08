@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { getDb } from '@/db'
+import { getDb } from '@/lib/db'
 import type { MapSelection } from '@/lib/map-graph'
 import { manualMapModel, manualProModel } from '@/lib/manual-map'
 import { listPeople } from '@/lib/manual-network'
@@ -19,7 +19,7 @@ function parseFocus(raw: string | undefined): MapSelection | null {
 // Um mapa só: o mapa original, com as pessoas que você cadastrou em Minha rede.
 export default async function MapPage({ searchParams }: { searchParams: Promise<{ focus?: string; view?: string; mode?: string }> }) {
   const { focus, view, mode } = await searchParams
-  const people = listPeople(getDb())
+  const people = await listPeople(getDb())
   if (people.length === 0) {
     return (
       <div className="flex h-full items-center justify-center p-6">

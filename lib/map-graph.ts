@@ -1,5 +1,5 @@
 import type { Edge, Node } from '@xyflow/react'
-import type { Tier } from '../db/mapping'
+import type { Tier } from './taxonomy'
 import type { MapCircle, MapModel, MapPerson } from './map-model'
 
 // Modelo -> grafo do React Flow, com layout determinístico de mapa mental:

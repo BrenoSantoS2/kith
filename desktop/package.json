@@ -1,9 +1,0 @@
-{
-  "name": "kith-desktop",
-  "productName": "Kith",
-  "version": "0.3.2",
-  "description": "Quem você conhece de verdade.",
-  "author": "Henrique Barone",
-  "license": "AGPL-3.0-only",
-  "main": "main.cjs"
-}

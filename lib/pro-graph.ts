@@ -1,4 +1,4 @@
-import { DECISION_LEVELS } from '../db/classify'
+import { DECISION_LEVELS } from './taxonomy'
 import { LAYOUT as L, YOU_ID, companyNodeId, personNodeId, sectorNodeId, type CompanyNode, type MapEdge, type MapGraph, type MapNode, type MapOptions, type PersonNode, type SectionNode } from './map-graph'
 import type { MapModel } from './map-model'
 import type { ProCompany, ProModel, ProPerson } from './pro-model'
@@ -154,5 +154,5 @@ function shortTitle(t: string) {
 }
 
 export function isDecisionMaker(seniority: string | null) {
-  return !!seniority && (DECISION_LEVELS as string[]).includes(seniority)
+  return !!seniority && (DECISION_LEVELS as readonly string[]).includes(seniority)
 }

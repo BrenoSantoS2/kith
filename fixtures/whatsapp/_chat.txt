@@ -1,4 +1,0 @@
-[01/02/2024, 10:00:00] Fulano de Tal: Oi
-[01/02/2024, 10:01:00] Eu: Olá
-continuação da mensagem
-[02/02/2024, 22:30:15] Fulano de Tal: tchau

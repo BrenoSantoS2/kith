@@ -1,5 +1,4 @@
-import type { Tier } from '../db/mapping'
-import { SECTORS } from '../db/classify'
+import { SECTORS, type Tier } from './taxonomy'
 import type { Person } from './manual-network'
 import { COOLING_DAYS, type MapCircle, type MapModel, type MapPerson } from './map-model'
 import { layoutRows, type LayoutRow, type PeopleLayout, type PeopleLens } from './people-layout'

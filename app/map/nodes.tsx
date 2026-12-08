@@ -9,7 +9,7 @@ import { initials } from '@/lib/initials'
 import { Avatar } from '../avatar'
 import CompanyLogo from '../company-logo'
 import type { CommunityNode, CompanyNode, MoreCompaniesNode, MoreNode, PersonNode, SectionNode, YouNode } from '@/lib/map-graph'
-import { SUBSECTORS } from '@/db/classify'
+import { SUBSECTORS } from '@/lib/taxonomy'
 
 const tone = (color: string) => ({ '--tone': color }) as CSSProperties
 

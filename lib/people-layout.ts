@@ -1,5 +1,4 @@
-import type { DB } from '../db'
-import { SECTORS } from '../db/classify'
+import { SECTORS } from './taxonomy'
 import { toneFor } from './map-graph'
 
 // Modo Pessoas do mapa: todo mundo, em clusters ligados a você (estilo do mapa mental).
@@ -26,43 +25,9 @@ export type PeopleLayout = {
 
 export type LayoutRow = { id: number; name: string | null; tier: string; score: number; photo: number | null; circle: string | null; company: string | null; sector: string | null; source: string }
 
-const cache = new Map<string, PeopleLayout>()
-
-function version(db: DB): string {
-  return [
-    db.prepare(`SELECT max(imported_at) FROM source_import`).pluck().get(),
-    db.prepare(`SELECT count(*) || ':' || COALESCE(max(decided_at), '') FROM match_decision`).pluck().get(),
-    db.prepare(`SELECT count(*) || ':' || COALESCE(sum(tier = 'proximo'), 0) FROM contact_stats`).pluck().get(),
-    db.prepare(`SELECT count(*) || ':' || COALESCE(group_concat(COALESCE(name, '') || hidden), '') FROM circle_label`).pluck().get(),
-  ].join('|')
-}
-
-export function peopleLayout(db: DB, lens: PeopleLens): PeopleLayout {
-  const key = `${lens}|${version(db)}`
-  const hit = cache.get(key)
-  if (hit) return hit
-  const layout = compute(db, lens)
-  if (cache.size > 6) cache.clear()
-  cache.set(key, layout)
-  return layout
-}
-
 const GOLDEN = Math.PI * (3 - Math.sqrt(5))
 const YOU_R = 46
 const LABEL_R = 34 // espaço do rótulo no meio do cluster
-
-function compute(db: DB, lens: PeopleLens): PeopleLayout {
-  const tiers = lens === 'proximo' ? ['proximo'] : lens === 'conhecido' ? ['proximo', 'conhecido'] : [...TIERS]
-  const rows = db.prepare(`
-    SELECT c.id, c.display_name name, s.tier, s.score, s.photo_id photo, s.primary_circle_key circle, s.company_key company, s.sector, c.source
-    FROM contact c JOIN contact_stats s ON s.contact_id = c.id
-    WHERE s.is_self = 0 AND COALESCE(s.person_id, c.id) = c.id AND s.tier IN (${tiers.map(() => '?').join(',')})`).all(...tiers) as LayoutRow[]
-
-  const circleName = new Map((db.prepare(`SELECT ci.key, COALESCE(l.name, ci.name) name, COALESCE(l.hidden, 0) hidden FROM circle ci LEFT JOIN circle_label l ON l.key = ci.key`).all() as { key: string; name: string; hidden: number }[])
-    .filter((c) => !c.hidden).map((c) => [c.key, c.name]))
-  const companyName = new Map((db.prepare(`SELECT key, name FROM company`).all() as { key: string; name: string }[]).map((c) => [c.key, c.name]))
-  return layoutRows(rows, { circleName, companyName })
-}
 
 /** Nomes dos grupos e o tamanho mínimo de um círculo/empresa para virar cluster próprio. */
 export type LayoutNames = {

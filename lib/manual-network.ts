@@ -1,4 +1,5 @@
-import type { DB } from '../db'
+import type { Db } from './db'
+import { requireSession, Unauthorized } from './session'
 
 // Rede curada à mão, separada dos contatos importados.
 // A URL do LinkedIn só é normalizada e conferida no processo: nenhum fetch.
@@ -233,7 +234,7 @@ function parseInteraction(input: unknown): { date: string; note: string } {
 }
 
 type PersonRow = {
-  id: number
+  id: number | string
   name: string
   linkedin_url: string | null
   company: string | null
@@ -242,9 +243,9 @@ type PersonRow = {
   network_size: string | null
   capital_access: string | null
   closeness: string | null
-  sectors_json: string
-  circles_json: string
-  relationship_types_json: string
+  sectors: unknown
+  circles: unknown
+  relationship_types: unknown
   notes: string | null
   next_contact_at: string | null
   last_contact_at: string | null
@@ -253,20 +254,18 @@ type PersonRow = {
 const PERSON_SELECT = `
   SELECT p.id, p.name, p.linkedin_url, p.company, p.role, p.experience,
          p.network_size, p.capital_access, p.closeness,
-         p.sectors_json, p.circles_json, p.relationship_types_json,
-         p.notes, p.next_contact_at,
-         (SELECT MAX(i."date") FROM manual_network_interaction i WHERE i.person_id = p.id) AS last_contact_at
-  FROM manual_network_person p
+         p.sectors, p.circles, p.relationship_types,
+         p.notes, to_char(p.next_contact_at, 'YYYY-MM-DD') AS next_contact_at,
+         (SELECT to_char(MAX(i."date"), 'YYYY-MM-DD') FROM interaction i WHERE i.person_id = p.id) AS last_contact_at
+  FROM person p
 `
 
-function tagsFromJson(value: string): string[] {
-  try {
-    const parsed = JSON.parse(value) as unknown
-    if (!Array.isArray(parsed)) return []
-    return parsed.filter((item): item is string => typeof item === 'string')
-  } catch {
-    return []
+function tags(value: unknown): string[] {
+  let parsed = value
+  if (typeof value === 'string') {
+    try { parsed = JSON.parse(value) } catch { return [] }
   }
+  return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : []
 }
 
 function personFromRow(row: PersonRow): Person {
@@ -280,61 +279,63 @@ function personFromRow(row: PersonRow): Person {
     networkSize: row.network_size ?? null,
     capitalAccess: row.capital_access ?? null,
     closeness: row.closeness ?? null,
-    sectors: tagsFromJson(row.sectors_json),
-    circles: tagsFromJson(row.circles_json),
-    relationshipTypes: tagsFromJson(row.relationship_types_json),
+    sectors: tags(row.sectors),
+    circles: tags(row.circles),
+    relationshipTypes: tags(row.relationship_types),
     notes: row.notes ?? null,
     nextContactAt: row.next_contact_at ?? null,
     lastContactAt: row.last_contact_at ?? null,
   }
 }
 
-function personRow(db: DB, id: number): PersonRow | undefined {
-  return db.prepare(`${PERSON_SELECT} WHERE p.id = ?`).get(id) as PersonRow | undefined
+async function personRow(db: Db, id: number): Promise<PersonRow | undefined> {
+  return (await db.query<PersonRow>(`${PERSON_SELECT} WHERE p.id = $1`, [id]))[0]
 }
 
+/** 23505 = unique_violation; a única coluna única além do id é o LinkedIn. */
 function isLinkedinConflict(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false
-  const code = String((error as { code?: unknown }).code ?? '')
-  const message = String((error as { message?: unknown }).message ?? '')
-  return code.startsWith('SQLITE_CONSTRAINT') && message.includes('linkedin_url')
+  const e = error as { code?: unknown; message?: unknown; constraint_name?: unknown }
+  return String(e.code ?? '') === '23505' && /linkedin/.test(`${e.constraint_name ?? ''} ${e.message ?? ''}`)
 }
 
-function assertLinkedinFree(db: DB, url: string | null, exceptId?: number) {
+const LINKEDIN_TAKEN = 'já existe uma pessoa com esse LinkedIn'
+
+async function assertLinkedinFree(db: Db, url: string | null, exceptId?: number) {
   if (!url) return
-  const found = db.prepare(`SELECT id FROM manual_network_person WHERE linkedin_url = ?`).get(url) as { id: number } | undefined
-  if (found && found.id !== exceptId) throw new ManualNetworkError('já existe uma pessoa com esse LinkedIn', 409)
+  const [found] = await db.query<{ id: number | string }>(`SELECT id FROM person WHERE linkedin_url = $1`, [url])
+  if (found && Number(found.id) !== exceptId) throw new ManualNetworkError(LINKEDIN_TAKEN, 409)
 }
 
 type NewPerson = Required<Pick<Person, 'name' | 'linkedinUrl' | 'company' | 'role' | 'experience' | 'networkSize' | 'capitalAccess' | 'closeness' | 'sectors' | 'circles' | 'relationshipTypes' | 'notes' | 'nextContactAt'>>
 
-function insertPerson(db: DB, person: NewPerson): number {
-  const now = new Date().toISOString()
+async function insertPerson(db: Db, person: NewPerson): Promise<number> {
   try {
-    const info = db.prepare(`
-      INSERT INTO manual_network_person (
+    const [row] = await db.query<{ id: number | string }>(`
+      INSERT INTO person (
         name, linkedin_url, company, role, experience, network_size, capital_access, closeness,
-        sectors_json, circles_json, relationship_types_json, notes, next_contact_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
+        sectors, circles, relationship_types, notes, next_contact_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12, $13::date)
+      RETURNING id
+    `, [
       person.name, person.linkedinUrl, person.company, person.role, person.experience,
       person.networkSize, person.capitalAccess, person.closeness,
       JSON.stringify(person.sectors), JSON.stringify(person.circles), JSON.stringify(person.relationshipTypes),
-      person.notes, person.nextContactAt, now, now,
-    )
-    return Number(info.lastInsertRowid)
+      person.notes, person.nextContactAt,
+    ])
+    return Number(row.id)
   } catch (error) {
-    if (isLinkedinConflict(error)) throw new ManualNetworkError('já existe uma pessoa com esse LinkedIn', 409)
+    if (isLinkedinConflict(error)) throw new ManualNetworkError(LINKEDIN_TAKEN, 409)
     throw error
   }
 }
 
-function updateRow(db: DB, id: number, patch: PersonPatch) {
+async function updateRow(db: Db, id: number, patch: PersonPatch) {
   const sets: string[] = []
   const params: Array<string | number | null> = []
-  const set = (column: string, value: string | null) => {
-    sets.push(`${column} = ?`)
+  const set = (column: string, value: string | null, cast = '') => {
     params.push(value)
+    sets.push(`${column} = $${params.length}${cast}`)
   }
   if ('name' in patch && patch.name) set('name', patch.name)
   if ('linkedinUrl' in patch) set('linkedin_url', patch.linkedinUrl ?? null)
@@ -344,27 +345,32 @@ function updateRow(db: DB, id: number, patch: PersonPatch) {
   if ('networkSize' in patch) set('network_size', patch.networkSize ?? null)
   if ('capitalAccess' in patch) set('capital_access', patch.capitalAccess ?? null)
   if ('closeness' in patch) set('closeness', patch.closeness ?? null)
-  if ('sectors' in patch) set('sectors_json', JSON.stringify(patch.sectors ?? []))
-  if ('circles' in patch) set('circles_json', JSON.stringify(patch.circles ?? []))
-  if ('relationshipTypes' in patch) set('relationship_types_json', JSON.stringify(patch.relationshipTypes ?? []))
+  if ('sectors' in patch) set('sectors', JSON.stringify(patch.sectors ?? []), '::jsonb')
+  if ('circles' in patch) set('circles', JSON.stringify(patch.circles ?? []), '::jsonb')
+  if ('relationshipTypes' in patch) set('relationship_types', JSON.stringify(patch.relationshipTypes ?? []), '::jsonb')
   if ('notes' in patch) set('notes', patch.notes ?? null)
-  if ('nextContactAt' in patch) set('next_contact_at', patch.nextContactAt ?? null)
-  set('updated_at', new Date().toISOString())
+  if ('nextContactAt' in patch) set('next_contact_at', patch.nextContactAt ?? null, '::date')
+  sets.push('updated_at = now()')
   params.push(id)
   try {
-    db.prepare(`UPDATE manual_network_person SET ${sets.join(', ')} WHERE id = ?`).run(...params)
+    await db.query(`UPDATE person SET ${sets.join(', ')} WHERE id = $${params.length}`, params)
   } catch (error) {
-    if (isLinkedinConflict(error)) throw new ManualNetworkError('já existe uma pessoa com esse LinkedIn', 409)
+    if (isLinkedinConflict(error)) throw new ManualNetworkError(LINKEDIN_TAKEN, 409)
     throw error
   }
 }
 
-export function listPeople(db: DB): Person[] {
-  const rows = db.prepare(`${PERSON_SELECT} ORDER BY p.name COLLATE NOCASE, p.id`).all() as PersonRow[]
+export async function listPeople(db: Db): Promise<Person[]> {
+  const rows = await db.query<PersonRow>(`${PERSON_SELECT} ORDER BY lower(p.name), p.id`)
   return rows.map(personFromRow)
 }
 
-export function createPerson(db: DB, input: unknown): Person {
+export async function getPerson(db: Db, id: number): Promise<Person | null> {
+  const row = await personRow(db, id)
+  return row ? personFromRow(row) : null
+}
+
+export async function createPerson(db: Db, input: unknown): Promise<Person> {
   const patch = parsePerson(input, 'create')
   if (!patch.name) throw new ManualNetworkError('informe o nome', 400)
   const person: NewPerson = {
@@ -382,45 +388,59 @@ export function createPerson(db: DB, input: unknown): Person {
     notes: patch.notes ?? null,
     nextContactAt: patch.nextContactAt ?? null,
   }
-  assertLinkedinFree(db, person.linkedinUrl)
-  const id = insertPerson(db, person)
-  const saved = personRow(db, id)
+  await assertLinkedinFree(db, person.linkedinUrl)
+  const saved = await personRow(db, await insertPerson(db, person))
   if (!saved) throw new Error('pessoa não gravada')
   return personFromRow(saved)
 }
 
-export function updatePerson(db: DB, id: number, input: unknown): Person {
+export async function updatePerson(db: Db, id: number, input: unknown): Promise<Person> {
   const patch = parsePerson(input, 'patch')
-  const current = personRow(db, id)
+  const current = await personRow(db, id)
   if (!current) throw new ManualNetworkError('pessoa não encontrada', 404)
   if (Object.keys(patch).length === 0) return personFromRow(current)
-  if ('linkedinUrl' in patch) assertLinkedinFree(db, patch.linkedinUrl ?? null, id)
-  updateRow(db, id, patch)
-  const saved = personRow(db, id)
+  if ('linkedinUrl' in patch) await assertLinkedinFree(db, patch.linkedinUrl ?? null, id)
+  await updateRow(db, id, patch)
+  const saved = await personRow(db, id)
   if (!saved) throw new Error('pessoa não gravada')
   return personFromRow(saved)
 }
 
-export function listInteractions(db: DB, personId: number): Interaction[] {
-  if (!personRow(db, personId)) throw new ManualNetworkError('pessoa não encontrada', 404)
-  const rows = db.prepare(`
-    SELECT id, "date" AS date, note
-    FROM manual_network_interaction
-    WHERE person_id = ?
+export async function listInteractions(db: Db, personId: number): Promise<Interaction[]> {
+  if (!(await personRow(db, personId))) throw new ManualNetworkError('pessoa não encontrada', 404)
+  const rows = await db.query<{ id: number | string; date: string; note: string }>(`
+    SELECT id, to_char("date", 'YYYY-MM-DD') AS date, note
+    FROM interaction
+    WHERE person_id = $1
     ORDER BY "date" DESC, id DESC
-  `).all(personId) as Interaction[]
+  `, [personId])
   return rows.map((row) => ({ id: Number(row.id), date: row.date, note: row.note }))
 }
 
-export function addInteraction(db: DB, personId: number, input: unknown): Interaction {
+export async function addInteraction(db: Db, personId: number, input: unknown): Promise<Interaction> {
   const parsed = parseInteraction(input)
-  if (!db.prepare(`SELECT 1 FROM manual_network_person WHERE id = ?`).get(personId)) {
+  if (!(await db.query(`SELECT 1 FROM person WHERE id = $1`, [personId])).length) {
     throw new ManualNetworkError('pessoa não encontrada', 404)
   }
-  const info = db.prepare(`
-    INSERT INTO manual_network_interaction (person_id, "date", note, created_at) VALUES (?, ?, ?, ?)
-  `).run(personId, parsed.date, parsed.note, new Date().toISOString())
-  return { id: Number(info.lastInsertRowid), date: parsed.date, note: parsed.note }
+  const [row] = await db.query<{ id: number | string }>(
+    `INSERT INTO interaction (person_id, "date", note) VALUES ($1, $2::date, $3) RETURNING id`,
+    [personId, parsed.date, parsed.note],
+  )
+  return { id: Number(row.id), date: parsed.date, note: parsed.note }
+}
+
+/** Tudo da rede, para o backup em JSON. */
+export async function exportNetwork(db: Db) {
+  const people = await listPeople(db)
+  const interactions = await db.query<{ person_id: number | string; date: string; note: string }>(
+    `SELECT person_id, to_char("date", 'YYYY-MM-DD') AS date, note FROM interaction ORDER BY person_id, "date", id`,
+  )
+  const byPerson = new Map<number, { date: string; note: string }[]>()
+  for (const i of interactions) {
+    const id = Number(i.person_id)
+    byPerson.set(id, [...(byPerson.get(id) ?? []), { date: i.date, note: i.note }])
+  }
+  return { version: 1, exportedAt: new Date().toISOString(), people: people.map((p) => ({ ...p, interactions: byPerson.get(p.id) ?? [] })) }
 }
 
 export function parsePersonId(raw: string): number {
@@ -436,11 +456,13 @@ export async function readJsonObject(req: Request): Promise<Record<string, unkno
   return asObject(body)
 }
 
+/** Toda rota de /api/network passa por aqui: confere a sessão e traduz os erros de validação. */
 export async function runManualNetwork(fn: () => Response | Promise<Response>): Promise<Response> {
   try {
+    await requireSession()
     return await fn()
   } catch (error) {
-    if (error instanceof ManualNetworkError) return Response.json({ error: error.message }, { status: error.status })
+    if (error instanceof ManualNetworkError || error instanceof Unauthorized) return Response.json({ error: error.message }, { status: error.status })
     throw error
   }
 }
