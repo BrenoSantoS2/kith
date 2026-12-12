@@ -100,8 +100,16 @@ function fromUrl(url: string): Db {
   // Passou do tempo: joga a conexão fora e abre outra. Só repete leitura; escrita pode já ter acontecido.
   const reset = () => { const old = sql; sql = connect(); void old.end({ timeout: 0 }).catch(() => {}) }
   const run = <T,>(text: string, params: unknown[]) => withTimeout(sql.unsafe(text, params as never[]).then((rows) => [...rows] as T[]), QUERY_TIMEOUT_MS)
+  // Uma consulta por vez. Duas ao mesmo tempo na mesma conexão (ex.: pessoas e grupos na mesma página) deixavam a segunda
+  // presa até o tempo limite no pooler do Supabase; em fila cada uma leva milissegundos.
+  let tail: Promise<unknown> = Promise.resolve()
+  const inLine = <T,>(job: () => Promise<T>): Promise<T> => {
+    const result = tail.then(job, job)
+    tail = result.catch(() => {})
+    return result
+  }
   return withSchema({
-    query: async <T,>(text: string, params: unknown[] = []) => {
+    query: <T,>(text: string, params: unknown[] = []) => inLine(async () => {
       try {
         return await run<T>(text, params)
       } catch (error) {
@@ -110,8 +118,8 @@ function fromUrl(url: string): Db {
         if (!/^\s*(select|with)\b/i.test(text)) throw error
         return run<T>(text, params)
       }
-    },
-    exec: (text: string) => withTimeout(sql.unsafe(text).simple(), QUERY_TIMEOUT_MS * 2),
+    }),
+    exec: (text: string) => inLine(() => withTimeout(sql.unsafe(text).simple(), QUERY_TIMEOUT_MS * 2)),
   })
 }
 
