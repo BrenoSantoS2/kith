@@ -1,15 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Db } from './db'
-import { manualMapModel } from './manual-map'
+import { buildMapGraph, DEFAULT_OPTIONS } from './map-graph'
+import { manualMapModel, manualProModel } from './manual-map'
+import { buildProGraph } from './pro-graph'
 import {
   MANUAL_NETWORK_LIMITS,
   ManualNetworkError,
   addInteraction,
   createPerson,
+  createTag,
+  deleteTag,
   exportNetwork,
   getPerson,
   listInteractions,
   listPeople,
+  listTags,
   normalizeLinkedinProfileUrl,
   parsePersonId,
   readJsonObject,
@@ -279,12 +284,12 @@ describe('persistência', () => {
     await expect(db.query(`INSERT INTO interaction (person_id, "date", note) VALUES (999, '2024-01-01', 'x')`)).rejects.toThrow()
   })
 
-  it('o schema liga RLS nas duas tabelas (a API REST do Supabase não lê nada)', async () => {
+  it('o schema liga RLS nas tabelas (a API REST do Supabase não lê nada)', async () => {
     await listPeople(db)
     const rows = await db.query<{ relname: string; relrowsecurity: boolean }>(
-      `SELECT relname, relrowsecurity FROM pg_class WHERE relname IN ('person', 'interaction') ORDER BY relname`,
+      `SELECT relname, relrowsecurity FROM pg_class WHERE relname IN ('person', 'interaction', 'tag') ORDER BY relname`,
     )
-    expect(rows).toEqual([{ relname: 'interaction', relrowsecurity: true }, { relname: 'person', relrowsecurity: true }])
+    expect(rows).toEqual([{ relname: 'interaction', relrowsecurity: true }, { relname: 'person', relrowsecurity: true }, { relname: 'tag', relrowsecurity: true }])
   })
 
   it('backup leva todas as fichas com as anotações', async () => {
@@ -337,5 +342,72 @@ describe('duplicata', () => {
     ])
     const statuses = [a, b].map((r) => (r.status === 'fulfilled' ? 'ok' : (r.reason as ManualNetworkError).status))
     expect(statuses.sort()).toEqual([409, 'ok'])
+  })
+})
+
+describe('grupos e setores avulsos', () => {
+  it('cria vazio, lista e não duplica (sem ligar pra acento e maiúscula)', async () => {
+    expect(await createTag(db, { kind: 'circle', name: '  Corrida de domingo ' })).toEqual({ kind: 'circle', name: 'Corrida de domingo', created: true })
+    expect(await createTag(db, { kind: 'circle', name: 'corrida de DOMINGO' })).toMatchObject({ name: 'Corrida de domingo', created: false })
+    await createTag(db, { kind: 'sector', name: 'Agronegócio' })
+    expect(await listTags(db)).toEqual({ circles: ['Corrida de domingo'], sectors: ['Agronegócio'] })
+  })
+
+  it('o que já está numa ficha não vira avulso', async () => {
+    await createPerson(db, { name: 'Ana', circles: ['Amigos'], sectors: ['Saúde'] })
+    expect(await createTag(db, { kind: 'circle', name: 'amigos' })).toMatchObject({ name: 'Amigos', created: false })
+    expect(await createTag(db, { kind: 'sector', name: 'saude' })).toMatchObject({ name: 'Saúde', created: false })
+    expect(await listTags(db)).toEqual({ circles: [], sectors: [] })
+  })
+
+  it('grupo e setor com o mesmo nome são coisas diferentes; valida o corpo', async () => {
+    await createTag(db, { kind: 'circle', name: 'Legal' })
+    expect(await createTag(db, { kind: 'sector', name: 'Legal' })).toMatchObject({ created: true })
+    expect((await catchErr(() => createTag(db, { kind: 'outro', name: 'x' }))).status).toBe(400)
+    expect((await catchErr(() => createTag(db, { kind: 'circle', name: '   ' }))).status).toBe(400)
+    expect((await catchErr(() => createTag(db, { kind: 'circle', name: 'x'.repeat(MANUAL_NETWORK_LIMITS.tag + 1) }))).status).toBe(400)
+  })
+
+  it('remove só o que está vazio', async () => {
+    await createTag(db, { kind: 'circle', name: 'Vazio' })
+    await createTag(db, { kind: 'circle', name: 'Cheio' })
+    await createPerson(db, { name: 'Ana', circles: ['Cheio'] })
+    expect((await catchErr(() => deleteTag(db, { kind: 'circle', name: 'Cheio' }))).status).toBe(409)
+    await deleteTag(db, { kind: 'circle', name: 'vazio' })
+    expect((await listTags(db)).circles).toEqual(['Cheio'])
+  })
+
+  it('vão no backup', async () => {
+    await createTag(db, { kind: 'sector', name: 'Agronegócio' })
+    expect((await exportNetwork(db)).tags).toEqual({ circles: [], sectors: ['Agronegócio'] })
+  })
+
+  it('aparecem no mapa mesmo vazios, nos dois modos, e somem do mapa quando removidos', async () => {
+    const tags = { circles: ['Corrida de domingo'], sectors: ['Agronegócio'] }
+    const people = await listPeople(db)
+    const model = manualMapModel(people, Date.now(), tags)
+    expect(model.circles.map((c) => [c.name, c.size])).toEqual([['Corrida de domingo', 0]])
+    const pro = manualProModel(people, tags)
+    expect(pro.sectors.map((s) => [s.label, s.companies.length])).toEqual([['Agronegócio', 0]])
+    // com gente: o grupo e o setor continuam únicos
+    await createPerson(db, { name: 'Ana', circles: ['corrida de domingo'], sectors: ['agronegocio'], company: 'Acme' })
+    const withAna = await listPeople(db)
+    expect(manualMapModel(withAna, Date.now(), tags).circles).toHaveLength(1)
+    expect(manualProModel(withAna, tags).sectors).toHaveLength(1)
+  })
+
+  it('desenham no grafo, sem quebrar o layout', () => {
+    const tags = { circles: ['Vazio'], sectors: ['Setor vazio'] }
+    const social = buildMapGraph(manualMapModel([], Date.now(), tags), DEFAULT_OPTIONS)
+    const sec = social.nodes.find((n) => n.type === 'section' && (n.data as { label?: string }).label === 'Vazio')!
+    expect(sec).toBeTruthy()
+    expect((sec.data as { caption: string | null }).caption).toMatch(/vazio/)
+    expect(Number.isFinite(sec.width) && Number.isFinite(sec.height)).toBe(true)
+    for (const lens of ['proximo', 'conhecido', 'todos'] as const) {
+      const g = buildProGraph(manualProModel([], tags), manualMapModel([], Date.now(), tags), { ...DEFAULT_OPTIONS, lens })
+      const s = g.nodes.find((n) => n.type === 'section' && (n.data as { sectorKey?: string }).sectorKey === 'm:setor-vazio')!
+      expect(s).toBeTruthy()
+      expect(Number.isFinite(s.position.x) && Number.isFinite(s.height)).toBe(true)
+    }
   })
 })

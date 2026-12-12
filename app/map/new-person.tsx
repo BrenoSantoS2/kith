@@ -11,15 +11,17 @@ import '../network/network.css'
 
 export type NewPersonPrefill = Partial<Pick<Draft, 'company' | 'sectors' | 'circles'>> & { hint?: string }
 
-export default function NewPersonDialog({ people, prefill, onClose, onCreated }: {
+export default function NewPersonDialog({ people, tags, prefill, onClose, onCreated }: {
   people: Person[]
+  /** grupos e setores criados no mapa, mesmo vazios */
+  tags?: { circles: readonly string[]; sectors: readonly string[] }
   prefill: NewPersonPrefill | null
   onClose: () => void
   onCreated: (person: Person) => void
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const known = useMemo(() => knownTags(people), [people])
+  const known = useMemo(() => knownTags(people, tags), [people, tags])
   const initial = useMemo<Draft>(() => {
     const draft = emptyDraft()
     if (prefill?.company) draft.company = prefill.company

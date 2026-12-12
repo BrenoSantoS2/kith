@@ -67,7 +67,7 @@ function ProList({ pro, people, options, f, selection, onSelect }: { pro: ProMod
   const sectors = pro.sectors
     .filter((s) => options.showCompanies || s.key !== 'outros')
     .map((s) => ({ s, list: s.companies.filter((c) => companyVisible(c, options.lens) && (!f || fold(c.name).includes(f) || fold(s.label).includes(f))) }))
-    .filter((x) => x.list.length > 0)
+    .filter((x) => x.list.length > 0 || (x.s.companies.length === 0 && (!f || fold(x.s.label).includes(f))))
   if (!dms.length && !sectors.length) return <Empty>nada com esses filtros</Empty>
   return (
     <>
@@ -80,7 +80,7 @@ function ProList({ pro, people, options, f, selection, onSelect }: { pro: ProMod
         </Group>
       )}
       {sectors.map(({ s, list }, i) => (
-        <Group key={s.key} title={s.label} caption={`${s.known} conhecidos · ${list.filter((c) => !isSoloKey(c.key)).length} empresas`} tone={SECTOR_TONES[s.key] ?? toneFor(s.key)} defaultOpen={i < 3 || !!f}
+        <Group key={s.key} title={s.label} caption={s.companies.length === 0 ? 'vazio · cadastre alguém aqui' : `${s.known} conhecidos · ${list.filter((c) => !isSoloKey(c.key)).length} empresas`} tone={SECTOR_TONES[s.key] ?? toneFor(s.key)} defaultOpen={i < 3 || !!f}
           onTitle={() => onSelect({ kind: 'sector', key: s.key })}>
           <Paged items={list} render={(c) => <CompanyRow key={c.key} c={c} people={people} selection={selection} onSelect={onSelect} />} />
         </Group>
@@ -131,7 +131,7 @@ function SocialList({ model, options, f, selection, onSelect }: { model: MapMode
   const circles = model.circles
     .filter((c) => c.kind === 'grupos' || (c.kind === 'empresa' && options.showCompanies))
     .map((c) => ({ c, people: pick(c.members.map((m) => m.id)), nameHit: !!f && fold(c.name).includes(f) }))
-    .filter((x) => x.people.length > 0 || x.nameHit)
+    .filter((x) => x.people.length > 0 || x.nameHit || (x.c.size === 0 && !f))
   const cooling = options.showCooling ? pick(model.cooling) : []
   const direct = options.showDirect ? pick(model.direct) : []
   const communities = options.showCommunities ? model.communities.filter((c) => !f || fold(c.name).includes(f)) : []
@@ -149,7 +149,7 @@ function SocialList({ model, options, f, selection, onSelect }: { model: MapMode
         </Group>
       )}
       {circles.map(({ c, people }, i) => (
-        <Group key={c.key} title={c.name} caption={`${c.size} pessoa${c.size > 1 ? 's' : ''} · ${c.knownSize} conhecidas`} tone={toneFor(c.key)}
+        <Group key={c.key} title={c.name} caption={c.size === 0 ? 'vazio · cadastre alguém aqui' : `${c.size} pessoa${c.size > 1 ? 's' : ''} · ${c.knownSize} conhecidas`} tone={toneFor(c.key)}
           defaultOpen={i < 4 || !!f} onTitle={() => onSelect({ kind: 'circle', key: c.key })}>
           <Paged items={people} render={(p) => row(p)} />
         </Group>

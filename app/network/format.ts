@@ -191,11 +191,15 @@ function fold(value: string): string {
 }
 
 /** Setores e grupos que já aparecem nas fichas, na ordem em que surgem, sem repetir. */
-export function knownTags(people: readonly Pick<Person, 'sectors' | 'circles'>[]): { sectors: string[]; circles: string[] } {
-  const pick = (lists: string[][]) => {
+export function knownTags(
+  people: readonly Pick<Person, 'sectors' | 'circles'>[],
+  /** grupos e setores criados no mapa, mesmo vazios */
+  extra?: { sectors?: readonly string[]; circles?: readonly string[] },
+): { sectors: string[]; circles: string[] } {
+  const pick = (lists: readonly (readonly string[])[]) => {
     const out: string[] = []
     for (const list of lists) for (const v of list) if (v.trim() && !out.some((o) => sameText(o, v))) out.push(v.trim())
     return out
   }
-  return { sectors: pick(people.map((p) => p.sectors)), circles: pick(people.map((p) => p.circles)) }
+  return { sectors: pick([...people.map((p) => p.sectors), extra?.sectors ?? []]), circles: pick([...people.map((p) => p.circles), extra?.circles ?? []]) }
 }

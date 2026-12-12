@@ -34,6 +34,36 @@ export async function createPerson(input: PersonInput): Promise<Person> {
   }))
 }
 
+export type Tags = { circles: string[]; sectors: string[] }
+export type TagKind = 'circle' | 'sector'
+
+/** Grupos e setores criados direto no mapa (inclusive vazios). */
+export async function listTags(signal?: AbortSignal): Promise<Tags> {
+  const body = await request('/api/network/tags', { signal })
+  const row = (body ?? {}) as { circles?: unknown; sectors?: unknown }
+  return { circles: readList(row.circles) ?? [], sectors: readList(row.sectors) ?? [] }
+}
+
+export async function createTag(kind: TagKind, name: string): Promise<{ kind: TagKind; name: string; created: boolean }> {
+  if (!name.trim()) throw new ApiError('Dê um nome.')
+  const body = await request('/api/network/tags', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind, name }),
+  })
+  const tag = (body as { tag?: { name?: unknown; created?: unknown } } | null)?.tag
+  if (!tag || typeof tag.name !== 'string') throw new ApiError('Resposta inesperada da rede.')
+  return { kind, name: tag.name, created: tag.created === true }
+}
+
+export async function deleteTag(kind: TagKind, name: string): Promise<void> {
+  await request('/api/network/tags', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind, name }),
+  })
+}
+
 export async function updatePerson(id: number, input: Partial<PersonInput>): Promise<Person> {
   return takePerson(await request(`/api/network/people/${id}`, {
     method: 'PATCH',

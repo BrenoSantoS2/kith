@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { getDb } from '@/lib/db'
 import type { MapSelection } from '@/lib/map-graph'
 import { manualMapModel, manualProModel } from '@/lib/manual-map'
-import { listPeople } from '@/lib/manual-network'
+import { listPeople, listTags } from '@/lib/manual-network'
 import MindMap from './mind-map'
 
 export const dynamic = 'force-dynamic'
@@ -19,8 +19,9 @@ function parseFocus(raw: string | undefined): MapSelection | null {
 // Um mapa só: o mapa original, com as pessoas que você cadastrou em Minha rede.
 export default async function MapPage({ searchParams }: { searchParams: Promise<{ focus?: string; view?: string; mode?: string }> }) {
   const { focus, view, mode } = await searchParams
-  const people = await listPeople(getDb())
-  if (people.length === 0) {
+  const db = getDb()
+  const [people, tags] = await Promise.all([listPeople(db), listTags(db)])
+  if (people.length === 0 && tags.circles.length + tags.sectors.length === 0) {
     return (
       <div className="flex h-full items-center justify-center p-6">
         <div className="max-w-sm space-y-3 text-center">
@@ -31,13 +32,13 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
       </div>
     )
   }
-  const model = manualMapModel(people)
-  const pro = manualProModel(people)
+  const model = manualMapModel(people, Date.now(), tags)
+  const pro = manualProModel(people, tags)
   // sem nenhuma empresa nem setor nas fichas, o Profissional fica vazio: some
   const hasPro = pro.sectors.length > 0
   return (
     <div className="h-full">
-      <MindMap model={model} pro={pro} people={people} hasPro={hasPro} initialFocus={parseFocus(focus)}
+      <MindMap model={model} pro={pro} people={people} tags={tags} hasPro={hasPro} initialFocus={parseFocus(focus)}
         initialView={view === 'lista' || view === 'mapa' ? view : undefined} initialMode={mode === 'pro' || mode === 'social' || mode === 'pessoas' ? mode : undefined} />
     </div>
   )
