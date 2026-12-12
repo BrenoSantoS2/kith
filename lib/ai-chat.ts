@@ -32,7 +32,7 @@ export function parseChat(body: Record<string, unknown>): ChatTurn[] {
   return turns
 }
 
-type Exported = Awaited<ReturnType<typeof exportNetwork>>
+type Exported = Omit<Awaited<ReturnType<typeof exportNetwork>>, 'tags'>
 
 /** Uma linha JSON por pessoa, só campos preenchidos. O id é o que o chat usa para linkar a pessoa no mapa. */
 export function rosterForAi(data: Exported): string {

@@ -68,18 +68,21 @@ export function buildProGraph(pro: ProModel, social: MapModel, options: MapOptio
   const secs: Sec[] = []
   for (const s of sectors) {
     const visible = s.companies.filter((c) => companyVisible(c, options.lens))
-    if (!visible.length) continue
+    // setor criado no mapa e ainda vazio: aparece em qualquer lente, senão sumiria logo depois de criado
+    const empty = s.companies.length === 0
+    if (!visible.length && !empty) continue
     const list = visible.slice(0, CO.perSector)
     const more = Math.max(0, visible.length - list.length)
     const cards = list.length + (more > 0 ? 1 : 0)
-    const cols = cards <= 3 ? cards : cards <= 6 ? 2 : 3
+    const cols = cards <= 3 ? Math.max(cards, 1) : cards <= 6 ? 2 : 3
     const rows = Math.ceil(cards / cols)
     const real = visible.filter((c) => !isSolo(c.key)).length
     const solo = visible.find((c) => isSolo(c.key))
-    const caption = [real ? `${real} ${real === 1 ? 'empresa' : 'empresas'}` : null, solo ? `${solo.people} sem empresa` : null].filter(Boolean).join(' · ')
+    const caption = empty ? 'vazio · cadastre alguém aqui'
+      : [real ? `${real} ${real === 1 ? 'empresa' : 'empresas'}` : null, solo ? `${solo.people} sem empresa` : null].filter(Boolean).join(' · ')
     secs.push({
       key: s.key, label: s.label, tone: SECTOR_TONES[s.key] ?? toneFor(s.key), list, more, cols, known: s.known, caption,
-      w: cols * CO.width + (cols - 1) * L.cardGap + 2 * L.pad, h: SEC_HEAD + rows * CO.height + (rows - 1) * L.cardGap + L.pad,
+      w: cols * CO.width + (cols - 1) * L.cardGap + 2 * L.pad, h: SEC_HEAD + (rows ? rows * CO.height + (rows - 1) * L.cardGap : 0) + L.pad,
     })
   }
   // decisores (tamanho primeiro; os nós vêm depois, quando as empresas já estão no mapa)

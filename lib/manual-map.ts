@@ -53,12 +53,17 @@ export function companyMembers(people: Person[], key: string): Person[] {
   return people.filter((p) => !!p.company?.trim() && companyKey(p.company) === key)
 }
 
-function sectorsOf(people: Person[]) {
+/** Grupos e setores criados direto no mapa; existem mesmo sem ninguém dentro. */
+export type ExtraTags = { circles?: readonly string[]; sectors?: readonly string[] }
+
+function sectorsOf(people: Person[], extra: readonly string[] = []) {
   const label = new Map<string, string>()
-  for (const p of people) for (const s of p.sectors) {
+  const add = (s: string) => {
     const k = sectorKey(s)
     if (!label.has(k)) label.set(k, (SECTORS as Record<string, string>)[k] ?? s.trim())
   }
+  for (const p of people) for (const s of p.sectors) add(s)
+  for (const s of extra) add(s)
   return label
 }
 
@@ -66,7 +71,7 @@ function byScore(a: Person, b: Person) {
   return score(b) - score(a) || a.name.localeCompare(b.name, 'pt-BR')
 }
 
-export function manualMapModel(people: Person[], now = Date.now()): MapModel {
+export function manualMapModel(people: Person[], now = Date.now(), extra: ExtraTags = {}): MapModel {
   const sorted = [...people].sort(byScore)
   const circleMembers = new Map<string, { name: string; ids: Person[] }>()
   for (const p of sorted) for (const c of p.circles) {
@@ -74,6 +79,11 @@ export function manualMapModel(people: Person[], now = Date.now()): MapModel {
     const entry = circleMembers.get(k) ?? { name: c.trim(), ids: [] }
     entry.ids.push(p)
     circleMembers.set(k, entry)
+  }
+  // grupo criado no mapa e ainda vazio
+  for (const name of extra.circles ?? []) {
+    const k = circleKey(name)
+    if (name.trim() && !circleMembers.has(k)) circleMembers.set(k, { name: name.trim(), ids: [] })
   }
   const circles: MapCircle[] = [...circleMembers.entries()].map(([key, { name, ids }]) => {
     const last = ids.map((p) => p.lastContactAt).filter((d): d is string => !!d).sort().at(-1) ?? null
@@ -107,9 +117,10 @@ export function manualMapModel(people: Person[], now = Date.now()): MapModel {
 
 const DECISION_EXPERIENCE = new Set(['lideranca', 'fundador', 'fundadora', 'c-level', 'diretoria', 'socio', 'socia'])
 
-export function manualProModel(people: Person[]): ProModel {
+export function manualProModel(people: Person[], extra: ExtraTags = {}): ProModel {
   const sorted = [...people].sort(byScore)
-  const sectorLabel = sectorsOf(sorted)
+  const sectorLabel = sectorsOf(sorted, extra.sectors)
+  const extraSectors = new Set((extra.sectors ?? []).filter((x) => x.trim()).map(sectorKey))
   const toPro = (p: Person): ProPerson => ({
     id: p.id, name: p.name, tier: tierOf(p.closeness), photoId: null, position: p.role, company: p.company,
     companyKey: p.company?.trim() ? companyKey(p.company) : null, seniority: null, score: score(p),
@@ -167,11 +178,11 @@ export function manualProModel(people: Person[]): ProModel {
       stats.set(k, s)
     }
   }
-  const sectors: ProSector[] = [...new Set([...stats.keys(), ...bySector.keys()])].map((k) => {
+  const sectors: ProSector[] = [...new Set([...stats.keys(), ...bySector.keys(), ...extraSectors])].map((k) => {
     const list = bySector.get(k) ?? []
     const st = stats.get(k) ?? { people: 0, known: 0 }
     return { key: k, label: k === NO_SECTOR ? 'Sem setor' : sectorLabel.get(k) ?? k, people: st.people, known: st.known, companies: list, totalCompanies: list.filter((c) => !isSoloKey(c.key)).length }
-  }).filter((s) => s.companies.length > 0)
+  }).filter((s) => s.companies.length > 0 || extraSectors.has(s.key))
     .sort((a, b) => (a.key === NO_SECTOR ? 1 : 0) - (b.key === NO_SECTOR ? 1 : 0) || b.known - a.known || b.people - a.people)
 
   const decisionMakers = sorted.filter(isDecision).map(toPro)
@@ -181,23 +192,35 @@ export function manualProModel(people: Person[]): ProModel {
   }
 }
 
-/** Modo Expandida: todo mundo em grupos (círculo -> empresa -> setor -> proximidade), sem limite mínimo de tamanho. */
-export function manualPeopleLayout(people: Person[], lens: PeopleLens): PeopleLayout {
+/** Modo Expandida: todo mundo em grupos (círculo -> empresa -> setor -> proximidade), sem limite mínimo de tamanho.
+ *  Quem está em mais de um grupo ou setor fica no principal e ganha pontes para os outros. */
+export function manualPeopleLayout(people: Person[], lens: PeopleLens, extra: ExtraTags = {}): PeopleLayout {
   const tiers = new Set<Tier>(lens === 'proximo' ? ['proximo'] : lens === 'conhecido' ? ['proximo', 'conhecido'] : ['proximo', 'conhecido', 'periferia'])
   const circleName = new Map<string, string>()
   const companyName = new Map<string, string>()
   const sectorName = new Map<string, string>()
+  const addCircle = (name: string) => { const k = circleKey(name); if (!circleName.has(k)) circleName.set(k, name.trim()); return k }
+  const addSector = (label: string) => {
+    const k = sectorKey(label)
+    if (k !== NO_SECTOR && !sectorName.has(k)) sectorName.set(k, (SECTORS as Record<string, string>)[k] ?? label.trim())
+    return k
+  }
   const rows: LayoutRow[] = []
   for (const p of [...people].sort(byScore)) {
     const tier = tierOf(p.closeness)
     if (!tiers.has(tier)) continue
-    const circle = p.circles[0]?.trim() ? circleKey(p.circles[0]) : null
-    if (circle && !circleName.has(circle)) circleName.set(circle, p.circles[0].trim())
+    const circles = p.circles.filter((c) => c.trim()).map(addCircle)
+    const sectors = p.sectors.filter((s) => s.trim()).map(addSector).filter((k) => k !== NO_SECTOR)
     const company = p.company?.trim() ? companyKey(p.company) : null
     if (company && !companyName.has(company)) companyName.set(company, p.company!.trim())
-    const sector = p.sectors[0]?.trim() ? sectorKey(p.sectors[0]) : null
-    if (sector && sector !== NO_SECTOR && !sectorName.has(sector)) sectorName.set(sector, (SECTORS as Record<string, string>)[sector] ?? p.sectors[0].trim())
-    rows.push({ id: p.id, name: p.name, tier, score: score(p), photo: null, circle, company, sector, source: 'manual' })
+    rows.push({
+      id: p.id, name: p.name, tier, score: score(p), photo: null, circle: circles[0] ?? null, company, sector: sectors[0] ?? null, source: 'manual',
+      also: [...circles.map((k) => `c:${k}`), ...sectors.map((k) => `s:${k}`)],
+    })
   }
-  return layoutRows(rows, { circleName, companyName, sectorName, minGroup: 1, restName: { periferia: 'Distantes ou sem proximidade' } })
+  const emptyGroups = [
+    ...(extra.circles ?? []).filter((n) => n.trim()).map((n) => `c:${addCircle(n)}`),
+    ...(extra.sectors ?? []).filter((n) => n.trim()).map((n) => `s:${addSector(n)}`),
+  ]
+  return layoutRows(rows, { circleName, companyName, sectorName, minGroup: 1, emptyGroups, restName: { periferia: 'Distantes ou sem proximidade' } })
 }

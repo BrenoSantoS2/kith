@@ -12,18 +12,27 @@ export type PeopleLens = 'proximo' | 'conhecido' | 'todos'
 const TIERS = ['proximo', 'conhecido', 'periferia'] as const
 
 export type PeopleCluster = {
-  key: string; kind: 'circle' | 'company' | 'rest'; name: string; x: number; y: number; R: number; tone: string
+  key: string; kind: 'circle' | 'company' | 'sector' | 'rest'; name: string; x: number; y: number; R: number; tone: string
+  /** pessoas que moram aqui (o grupo principal delas) */
   count: number; close: number
+  /** pessoas que moram em outro grupo e também estão aqui (ponte) */
+  linked: number
 }
 export type PeopleLayout = {
   /** por pessoa, em arrays paralelos (JSON enxuto: com a periferia são ~20 mil) */
   ids: number[]; x: number[]; y: number[]; r: number[]; tier: number[]; photo: number[]; names: string[]; cluster: number[]
   clusters: PeopleCluster[]
+  /** pessoa (posição nos arrays acima) -> grupos onde ela também está, além do principal. Só quem tem mais de um. */
+  links: Record<number, number[]>
   you: number
   extent: number
 }
 
-export type LayoutRow = { id: number; name: string | null; tier: string; score: number; photo: number | null; circle: string | null; company: string | null; sector: string | null; source: string }
+export type LayoutRow = {
+  id: number; name: string | null; tier: string; score: number; photo: number | null; circle: string | null; company: string | null; sector: string | null; source: string
+  /** todos os grupos da pessoa (`c:<círculo>` ou `s:<setor>`), inclusive o principal; o que não for principal vira ponte */
+  also?: string[]
+}
 
 const GOLDEN = Math.PI * (3 - Math.sqrt(5))
 const YOU_R = 46
@@ -39,6 +48,8 @@ export type LayoutNames = {
   minGroup?: number
   /** rótulos de "Outros próximos" / "Outros conhecidos" / "Periferia" */
   restName?: Partial<Record<string, string>>
+  /** grupos e setores sem ninguém que mesmo assim aparecem (`c:<círculo>` ou `s:<setor>`) */
+  emptyGroups?: string[]
 }
 
 /** Layout puro (sem banco): usado pela rede importada e pela rede manual. */
@@ -84,6 +95,24 @@ export function layoutRows(rows: LayoutRow[], names: LayoutNames): PeopleLayout 
     groups.delete(k)
     for (const r of rs) push(fallback(r), r)
   }
+  // ── pontes: quem está em mais de um grupo ───────────────────────────────────
+  // O grupo principal é onde a bolinha fica; os outros viram ligações. Se o outro grupo ainda não existe
+  // (ninguém mora nele), ele aparece mesmo assim, só com os rótulos e as pontes.
+  const primaryOf = new Map<Row, string>()
+  for (const [k, rs] of groups) for (const r of rs) primaryOf.set(r, k)
+  const valid = (k: string) => (k.startsWith('c:') ? circleName.has(k.slice(2)) : k.startsWith('s:') ? sectorName.has(k.slice(2)) : false)
+  const linkTargets = new Map<Row, string[]>()
+  const linkedIn = new Map<string, Row[]>()
+  for (const r of rows) {
+    const targets = [...new Set(r.also ?? [])].filter((k) => k !== primaryOf.get(r) && valid(k))
+    if (!targets.length) continue
+    linkTargets.set(r, targets)
+    for (const k of targets) {
+      if (!groups.has(k)) groups.set(k, [])
+      linkedIn.set(k, [...(linkedIn.get(k) ?? []), r])
+    }
+  }
+  for (const k of names.emptyGroups ?? []) if (valid(k) && !groups.has(k)) groups.set(k, [])
   const REST_NAME: Record<string, string> = { proximo: 'Outros próximos', conhecido: 'Outros conhecidos', periferia: 'Periferia', ...names.restName }
 
   // ── cada cluster: girassol em volta do rótulo (mais relação = mais perto) ───
@@ -107,7 +136,9 @@ export function layoutRows(rows: LayoutRow[], names: LayoutNames): PeopleLayout 
 
   // ── clusters em volta de você: mais próximos = mais perto; sem sobrepor ──────
   const closeness = (rs: Row[]) => rs.reduce((s, r) => s + (r.tier === 'proximo' ? 10 : r.tier === 'conhecido' ? 1 : 0.02), 0)
-  const order = [...groups.keys()].sort((a, b) => closeness(groups.get(b)!) - closeness(groups.get(a)!))
+  // quem chega por ponte pesa metade: o grupo fica perto de você se tiver gente próxima ligada a ele
+  const weight = (k: string) => closeness(groups.get(k)!) + closeness(linkedIn.get(k) ?? []) / 2
+  const order = [...groups.keys()].sort((a, b) => weight(b) - weight(a))
   const placed: { x: number; y: number; R: number }[] = [{ x: 0, y: 0, R: YOU_R + 30 }]
   const pos = new Map<string, { x: number; y: number }>()
   const GAP = 26
@@ -130,11 +161,14 @@ export function layoutRows(rows: LayoutRow[], names: LayoutNames): PeopleLayout 
   }
 
   // ── saída ──────────────────────────────────────────────────────────────────
-  const out: PeopleLayout = { ids: [], x: [], y: [], r: [], tier: [], photo: [], names: [], cluster: [], clusters: [], you: YOU_R, extent: 0 }
+  const out: PeopleLayout = { ids: [], x: [], y: [], r: [], tier: [], photo: [], names: [], cluster: [], clusters: [], links: {}, you: YOU_R, extent: 0 }
+  const clusterOf = new Map<string, number>()
+  const outIndex = new Map<Row, number>()
   for (const k of order) {
     const L = locals.get(k)!, p = pos.get(k)!
     const ci = out.clusters.length
-    const kind = k.startsWith('c:') ? 'circle' : k.startsWith('e:') ? 'company' : 'rest'
+    clusterOf.set(k, ci)
+    const kind = k.startsWith('c:') ? 'circle' : k.startsWith('e:') ? 'company' : k.startsWith('s:') ? 'sector' : 'rest'
     const id = k.slice(2)
     const name = k.startsWith('c:') ? circleName.get(id)! : k.startsWith('e:') ? companyName.get(id)!
       : k.startsWith('s:') ? sectorName.get(id)! : k.startsWith('f:') ? SOURCE_NAME[id]
@@ -142,9 +176,10 @@ export function layoutRows(rows: LayoutRow[], names: LayoutNames): PeopleLayout 
     out.clusters.push({
       key: id, kind, name,
       x: Math.round(p.x), y: Math.round(p.y), R: Math.round(L.R), tone: k.startsWith('r:') || k.startsWith('f:') || k.startsWith('p:') ? '#7C8590' : toneFor(k),
-      count: L.rows.length, close: L.rows.filter((r) => r.tier === 'proximo').length,
+      count: L.rows.length, close: L.rows.filter((r) => r.tier === 'proximo').length, linked: linkedIn.get(k)?.length ?? 0,
     })
     L.rows.forEach((r, i) => {
+      outIndex.set(r, out.ids.length)
       out.ids.push(r.id)
       out.x.push(Math.round((p.x + L.dx[i]) * 10) / 10)
       out.y.push(Math.round((p.y + L.dy[i]) * 10) / 10)
@@ -155,6 +190,10 @@ export function layoutRows(rows: LayoutRow[], names: LayoutNames): PeopleLayout 
       out.cluster.push(ci)
     })
     out.extent = Math.max(out.extent, Math.hypot(p.x, p.y) + L.R)
+  }
+  for (const [r, targets] of linkTargets) {
+    const at = outIndex.get(r)
+    if (at !== undefined) out.links[at] = targets.map((k) => clusterOf.get(k)!).filter((ci) => ci !== undefined)
   }
   out.extent = Math.round(out.extent)
   return out

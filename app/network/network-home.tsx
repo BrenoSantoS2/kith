@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
-import { createPerson, listPeople, messageOf } from './api'
+import { createPerson, listPeople, listTags, messageOf, type Tags } from './api'
 import { emptyDraft, fmtDay, isDue, knownTags, matchesQuery, peopleLabel, sortPeople } from './format'
 import { PersonForm } from './person-form'
 import type { Person } from './types'
@@ -10,6 +10,7 @@ import type { Person } from './types'
 export default function NetworkHome() {
   const router = useRouter()
   const [people, setPeople] = useState<Person[]>([])
+  const [tags, setTags] = useState<Tags>({ circles: [], sectors: [] })
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [loadError, setLoadError] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
@@ -19,6 +20,8 @@ export default function NetworkHome() {
 
   useEffect(() => {
     let live = true
+    // grupos criados no mapa só entram como sugestão: se falhar, a lista de pessoas segue
+    listTags().then((t) => { if (live) setTags(t) }).catch(() => {})
     listPeople()
       .then((rows) => {
         if (!live) return
@@ -34,7 +37,7 @@ export default function NetworkHome() {
     return () => { live = false }
   }, [tick])
 
-  const known = useMemo(() => knownTags(people), [people])
+  const known = useMemo(() => knownTags(people, tags), [people, tags])
   const shown = useMemo(() => sortPeople(people).filter((person) => matchesQuery(person, query)), [people, query])
 
   async function save(input: Parameters<typeof createPerson>[0]) {

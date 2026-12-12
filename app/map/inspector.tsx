@@ -2,6 +2,8 @@
 // Painel à direita do mapa. Tudo vem das fichas de Minha rede: nada é buscado nos importados.
 import { ArrowUpRight, Building2, ExternalLink, Orbit, X } from 'lucide-react'
 import Link from 'next/link'
+import { useState } from 'react'
+import { messageOf, type TagKind } from '../network/api'
 import { toneFor, type MapSelection } from '@/lib/map-graph'
 import type { MapCircle, MapModel } from '@/lib/map-model'
 import type { Person } from '@/lib/manual-network'
@@ -17,16 +19,17 @@ const fmtDay = (d: string | null | undefined) => {
   return y && m && day ? `${day}/${m}/${y}` : d
 }
 
-export default function Inspector({ model, pro, people, selection, onSelect, onClose }: {
+export default function Inspector({ model, pro, people, selection, onSelect, onClose, onRemoveTag }: {
   model: MapModel; pro: ProModel; people: Person[]; selection: MapSelection; onSelect: (s: MapSelection) => void; onClose: () => void
+  onRemoveTag: (kind: TagKind, name: string) => Promise<void>
 }) {
   return (
     <aside className="map-inspector" aria-label="Detalhes">
       <button type="button" className="map-inspector-close" onClick={onClose} aria-label="Fechar"><X size={15} /></button>
       {selection.kind === 'person' ? <PersonPanel key={selection.id} person={people.find((p) => p.id === selection.id)} onSelect={onSelect} />
         : selection.kind === 'company' ? <CompanyPanel key={selection.key} pro={pro} people={people} companyKey={selection.key} onSelect={onSelect} />
-        : selection.kind === 'sector' ? <SectorPanel key={selection.key} pro={pro} sectorKey={selection.key} onSelect={onSelect} />
-        : <CirclePanel key={selection.key} model={model} people={people} circleKey={selection.key} onSelect={onSelect} />}
+        : selection.kind === 'sector' ? <SectorPanel key={selection.key} pro={pro} sectorKey={selection.key} onSelect={onSelect} onRemoveTag={onRemoveTag} />
+        : <CirclePanel key={selection.key} model={model} people={people} circleKey={selection.key} onSelect={onSelect} onRemoveTag={onRemoveTag} />}
     </aside>
   )
 }
@@ -125,7 +128,7 @@ function MemberList({ people, onSelect }: { people: Person[]; onSelect: (s: MapS
   )
 }
 
-function CirclePanel({ model, people, circleKey: key, onSelect }: { model: MapModel; people: Person[]; circleKey: string; onSelect: (s: MapSelection) => void }) {
+function CirclePanel({ model, people, circleKey: key, onSelect, onRemoveTag }: { model: MapModel; people: Person[]; circleKey: string; onSelect: (s: MapSelection) => void; onRemoveTag: (kind: TagKind, name: string) => Promise<void> }) {
   const c: MapCircle | undefined = model.circles.find((x) => x.key === key)
   if (!c) return <div className="label p-6">círculo sem ninguém</div>
   const byId = new Map(people.map((p) => [p.id, p]))
@@ -143,8 +146,12 @@ function CirclePanel({ model, people, circleKey: key, onSelect }: { model: MapMo
         <Stat label="conhecidas" value={c.knownSize} />
         <Stat label="último contato" value={fmtDay(c.last)} />
       </div>
-      <MemberList people={members} onSelect={onSelect} />
-      <p className="label !text-[11px]">Para mudar quem está aqui, edite o círculo na ficha de cada pessoa.</p>
+      {c.size === 0
+        ? <EmptyTag noun="grupo" onRemove={() => onRemoveTag('circle', c.name)} />
+        : <>
+            <MemberList people={members} onSelect={onSelect} />
+            <p className="label !text-[11px]">Para mudar quem está aqui, edite o círculo na ficha de cada pessoa.</p>
+          </>}
     </div>
   )
 }
@@ -177,7 +184,7 @@ function CompanyPanel({ pro, people, companyKey: key, onSelect }: { pro: ProMode
   )
 }
 
-function SectorPanel({ pro, sectorKey: key, onSelect }: { pro: ProModel; sectorKey: string; onSelect: (s: MapSelection) => void }) {
+function SectorPanel({ pro, sectorKey: key, onSelect, onRemoveTag }: { pro: ProModel; sectorKey: string; onSelect: (s: MapSelection) => void; onRemoveTag: (kind: TagKind, name: string) => Promise<void> }) {
   const s = pro.sectors.find((x) => x.key === key)
   if (!s) return <div className="label p-6">ninguém da sua rede nesse setor</div>
   return (
@@ -191,6 +198,7 @@ function SectorPanel({ pro, sectorKey: key, onSelect }: { pro: ProModel; sectorK
         <Stat label="conhecidas" value={s.known} />
         <Stat label="empresas" value={s.totalCompanies} />
       </div>
+      {s.companies.length === 0 && <EmptyTag noun="setor" onRemove={() => onRemoveTag('sector', s.label)} />}
       <ul className="space-y-0.5">
         {s.companies.map((c) => (
           <li key={c.key}>
@@ -204,6 +212,24 @@ function SectorPanel({ pro, sectorKey: key, onSelect }: { pro: ProModel; sectorK
           </li>
         ))}
       </ul>
+    </div>
+  )
+}
+
+/** Grupo ou setor criado no mapa que ainda não tem ninguém: explica como encher e deixa remover. */
+function EmptyTag({ noun, onRemove }: { noun: 'grupo' | 'setor'; onRemove: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  async function remove() {
+    setBusy(true)
+    setError(null)
+    try { await onRemove() } catch (err) { setError(messageOf(err)); setBusy(false) }
+  }
+  return (
+    <div className="space-y-3">
+      <p className="text-[14px] text-metal-700">Este {noun} ainda está vazio. Com ele selecionado, use <strong>Nova pessoa</strong> na barra: ele já vem marcado na ficha. Quem já está na sua rede entra pela ficha da pessoa.</p>
+      <button type="button" className="btn w-full" onClick={remove} disabled={busy}>{busy ? 'Removendo…' : `Remover este ${noun}`}</button>
+      {error && <p className="net-error" role="alert">{error}</p>}
     </div>
   )
 }

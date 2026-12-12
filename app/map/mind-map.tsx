@@ -12,7 +12,7 @@ import {
   type NodeMouseHandler, type OnNodeDrag, type XYPosition,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { ChevronDown, ChevronUp, List, LocateFixed, Maximize, Minus, Network, Plus, RotateCcw, Search, Sparkles, UserPlus, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, FolderPlus, List, LocateFixed, Maximize, Minus, Network, Plus, RotateCcw, Search, Sparkles, UserPlus, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
@@ -23,10 +23,12 @@ import type { MapModel } from '@/lib/map-model'
 import { buildProGraph, SECTOR_TONES } from '@/lib/pro-graph'
 import type { ProModel } from '@/lib/pro-model'
 import type { Person } from '@/lib/manual-network'
-import { isSoloKey } from '@/lib/manual-map'
+import { circleKey, isSoloKey, sectorKey } from '@/lib/manual-map'
 import AiChat from './ai-chat'
 import { FloatingEdge } from './floating-edge'
+import { deleteTag, messageOf, type TagKind } from '../network/api'
 import NewPersonDialog, { type NewPersonPrefill } from './new-person'
+import NewTagDialog from './new-tag'
 import { GlidePillTabs } from '@/components/microkit/glide-pill-tabs'
 import Inspector from './inspector'
 import ListView from './list-view'
@@ -41,7 +43,7 @@ const OPTIONS_KEY = 'kith.map.options'
 
 
 /** hasPro: tem alguma empresa. Sem nenhuma, o modo Profissional some e o mapa abre no Social. */
-type Props = { model: MapModel; pro: ProModel; people: Person[]; hasPro: boolean; initialFocus: MapSelection | null; initialView?: MapOptions['view']; initialMode?: MapOptions['mode'] }
+type Props = { model: MapModel; pro: ProModel; people: Person[]; tags: { circles: string[]; sectors: string[] }; hasPro: boolean; initialFocus: MapSelection | null; initialView?: MapOptions['view']; initialMode?: MapOptions['mode'] }
 
 export default function MindMap(props: Props) {
   return (
@@ -63,7 +65,7 @@ function readOptions(): MapOptions {
   }
 }
 
-function Canvas({ model, pro, people: roster, hasPro, initialFocus, initialView, initialMode }: Props) {
+function Canvas({ model, pro, people: roster, tags, hasPro, initialFocus, initialView, initialMode }: Props) {
   const rf = useReactFlow<MapNode, MapEdge>()
   const [options, setOptions] = useState<MapOptions>(DEFAULT_OPTIONS)
   const [ready, setReady] = useState(false)
@@ -224,24 +226,65 @@ function Canvas({ model, pro, people: roster, hasPro, initialFocus, initialView,
   const router = useRouter()
   const [chatOpen, setChatOpen] = useState(false)
   const [newPerson, setNewPerson] = useState<NewPersonPrefill | null>(null)
-  const created = useRef<number | null>(null)
-  // depois de cadastrar, o servidor manda o mapa de novo; quando a pessoa chega na lista, abre ela
+  const created = useRef<{ id: number; group: MapSelection | null } | null>(null)
+  const [newTag, setNewTag] = useState<TagKind | null>(null)
+  const createdTag = useRef<MapSelection | null>(null)
+  // Grupo ou setor novo: abre ele (troca de modo se precisar) em vez da pessoa, pra o que você acabou de criar aparecer na tela.
+  // `strict`: grupo criado pelo botão "Novo grupo" sai da Expandida, que só desenha o primeiro grupo de cada pessoa.
+  const openGroup = useCallback((sel: MapSelection, strict = false) => {
+    const need = sel.kind === 'sector' ? 'pro' : options.mode === 'pro' || (strict && options.mode === 'pessoas') ? 'social' : options.mode
+    if (need !== options.mode) {
+      pendingJump.current = isList ? null : sel
+      setSelection(sel)
+      changeOptions({ ...options, mode: need })
+      const url = new URL(window.location.href)
+      url.searchParams.set('focus', `${sel.kind}:${'key' in sel ? sel.key : ''}`)
+      window.history.replaceState(null, '', url)
+      return
+    }
+    pendingJump.current = isList || options.mode === 'pessoas' ? null : sel
+    select(sel)
+  }, [options, isList, changeOptions, select])
+  // depois de cadastrar, o servidor manda o mapa de novo; quando a pessoa chega na lista, abre o grupo novo (ou ela)
   useEffect(() => {
-    const id = created.current
-    if (id == null || !roster.some((p) => p.id === id)) return
+    const c = created.current
+    if (c == null || !roster.some((p) => p.id === c.id)) return
     created.current = null
-    openPerson(id)
-  }, [roster, openPerson])
+    if (c.group) openGroup(c.group)
+    else openPerson(c.id)
+  }, [roster, openPerson, openGroup])
+  // grupo/setor criado no botão: quando o servidor manda o mapa de novo e ele chegou, abre
+  useEffect(() => {
+    const sel = createdTag.current
+    if (!sel || sel.kind === 'person') return
+    const there = sel.kind === 'sector' ? pro.sectors.some((s) => s.key === sel.key) : model.circles.some((c) => c.key === sel.key)
+    if (!there) return
+    createdTag.current = null
+    openGroup(sel, true)
+  }, [model, pro, openGroup])
+  const removeTag = useCallback(async (kind: TagKind, name: string) => {
+    await deleteTag(kind, name)
+    select(null)
+    router.refresh()
+  }, [select, router])
   const startNewPerson = useCallback(() => setNewPerson(prefillFor(selection, pro, model)), [selection, pro, model])
 
   const toolbar = <Toolbar model={model} pro={pro} hasPro={hasPro} options={options} onOptions={changeOptions} hiddenCircles={isList ? 0 : graph.hiddenCircles} onJump={jump}
-    onNewPerson={startNewPerson} chatOpen={chatOpen} onChat={() => setChatOpen((v) => !v)} />
+    onNewPerson={startNewPerson} onNewTag={() => setNewTag(options.mode === 'pro' ? 'sector' : 'circle')} chatOpen={chatOpen} onChat={() => setChatOpen((v) => !v)} />
   const overlays = (
     <>
       {chatOpen && <AiChat people={roster} onPerson={openPerson} onClose={() => setChatOpen(false)} />}
       {newPerson && (
-        <NewPersonDialog people={roster} prefill={newPerson} onClose={() => setNewPerson(null)}
-          onCreated={(p) => { setNewPerson(null); created.current = p.id; router.refresh() }} />
+        <NewPersonDialog people={roster} tags={tags} prefill={newPerson} onClose={() => setNewPerson(null)}
+          onCreated={(p) => { setNewPerson(null); created.current = { id: p.id, group: newGroupOf(p, model, pro) }; router.refresh() }} />
+      )}
+      {newTag && (
+        <NewTagDialog initialKind={newTag} onClose={() => setNewTag(null)}
+          onCreated={(kind, name) => {
+            setNewTag(null)
+            createdTag.current = kind === 'sector' ? { kind: 'sector', key: sectorKey(name) } : { kind: 'circle', key: circleKey(name) }
+            router.refresh()
+          }} />
       )}
     </>
   )
@@ -251,7 +294,7 @@ function Canvas({ model, pro, people: roster, hasPro, initialFocus, initialView,
       <div className="map-canvas">
         <div className="map-list-toolbar">{toolbar}</div>
         <ListView model={model} pro={pro} people={roster} options={options} selection={selection} onSelect={(s) => select(s)} />
-        {selection && <Inspector model={model} pro={pro} people={roster} selection={selection} onSelect={(s) => select(s)} onClose={() => select(null)} />}
+        {selection && <Inspector model={model} pro={pro} people={roster} selection={selection} onSelect={(s) => select(s)} onClose={() => select(null)} onRemoveTag={removeTag} />}
         {overlays}
       </div>
     )
@@ -311,7 +354,7 @@ function Canvas({ model, pro, people: roster, hasPro, initialFocus, initialView,
       </ReactFlow>
       )}
 
-      {selection && <Inspector model={model} pro={pro} people={roster} selection={selection} onSelect={(s) => select(s, !people)} onClose={() => select(null)} />}
+      {selection && <Inspector model={model} pro={pro} people={roster} selection={selection} onSelect={(s) => select(s, !people)} onClose={() => select(null)} onRemoveTag={removeTag} />}
       {overlays}
     </div>
   )
@@ -364,6 +407,15 @@ function searchAll(pro: ProModel, model: MapModel, query: string, limit = 10) {
   return out
 }
 
+/** Primeiro grupo ou setor da ficha que ainda não existia no mapa (o que a pessoa acabou de criar). */
+function newGroupOf(p: Person, model: MapModel, pro: ProModel): MapSelection | null {
+  const circle = p.circles.find((c) => !model.circles.some((x) => x.key === circleKey(c)))
+  if (circle) return { kind: 'circle', key: circleKey(circle) }
+  const sector = p.sectors.find((s) => !pro.sectors.some((x) => x.key === sectorKey(s)))
+  if (sector) return { kind: 'sector', key: sectorKey(sector) }
+  return null
+}
+
 /** O que já vem marcado na ficha nova, pelo que está selecionado no mapa. */
 function prefillFor(sel: MapSelection | null, pro: ProModel, model: MapModel): NewPersonPrefill {
   if (sel?.kind === 'sector' && sel.key !== 'outros') {
@@ -383,9 +435,9 @@ function prefillFor(sel: MapSelection | null, pro: ProModel, model: MapModel): N
   return {}
 }
 
-function Toolbar({ model, pro, hasPro, options, onOptions, hiddenCircles, onJump, onNewPerson, chatOpen, onChat }: {
+function Toolbar({ model, pro, hasPro, options, onOptions, hiddenCircles, onJump, onNewPerson, onNewTag, chatOpen, onChat }: {
   model: MapModel; pro: ProModel; hasPro: boolean; options: MapOptions; onOptions: (o: MapOptions) => void; hiddenCircles: number; onJump: (s: MapSelection) => void
-  onNewPerson: () => void; chatOpen: boolean; onChat: () => void
+  onNewPerson: () => void; onNewTag: () => void; chatOpen: boolean; onChat: () => void
 }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -450,6 +502,7 @@ function Toolbar({ model, pro, hasPro, options, onOptions, hiddenCircles, onJump
 
 
       <button type="button" className="map-tool-btn" onClick={onNewPerson} title="Cadastrar uma pessoa sem sair do mapa"><UserPlus size={14} />Nova pessoa</button>
+      <button type="button" className="map-tool-btn" onClick={onNewTag} title="Criar um grupo ou setor, mesmo sem ninguém dentro"><FolderPlus size={14} />Novo grupo ou setor</button>
       <button type="button" className="map-tool-btn" data-on={chatOpen || undefined} aria-pressed={chatOpen} onClick={onChat} title="Descreva uma situação e a IA indica quem da sua rede pode ajudar"><Sparkles size={14} />Perguntar à IA</button>
 
       {hiddenCircles > 0 && <span className="label self-center !text-[11px]">+{hiddenCircles} {isPro ? 'setores' : 'círculos'} fora</span>}

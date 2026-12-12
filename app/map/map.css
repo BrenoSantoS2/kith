@@ -174,6 +174,7 @@
 }
 .people-canvas__legend span { display: inline-flex; align-items: center; gap: 6px; }
 .people-canvas__legend i { width: 9px; height: 9px; border-radius: 9999px; }
+.people-canvas__legend i.people-canvas__ring { width: 7px; height: 7px; background: var(--color-metal-700); box-shadow: 0 0 0 1.5px var(--color-stone-50), 0 0 0 2.7px var(--color-metal-600); margin: 0 3px; }
 .people-canvas__zoom { position: absolute; right: 16px; bottom: 16px; transition: transform 300ms cubic-bezier(.4,0,.2,1); }
 .people-canvas__zoom.is-shifted { transform: translateX(-400px); }
 @media (max-width: 767px) { .people-canvas__zoom.is-shifted { transform: none; } .people-canvas__legend { display: none; } }

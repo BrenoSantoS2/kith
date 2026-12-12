@@ -123,4 +123,26 @@ describe('modo expandida', () => {
     expect(l.clusters.map((c) => c.name).sort()).toEqual(['Acme', 'Distantes ou sem proximidade', 'Família'].sort())
     expect(manualPeopleLayout(people, 'proximo').ids).toEqual([people[0].id])
   })
+
+  it('quem está em mais de um grupo ou setor fica num só lugar e ganha pontes para os outros', () => {
+    const ana = person({ name: 'Ana', closeness: 'Próximo', circles: ['Família', 'Corrida'], sectors: ['Saúde', 'Tecnologia & startups'], company: 'Acme' })
+    const bia = person({ name: 'Bia', closeness: 'Conhecido', circles: ['Corrida'] })
+    const l = manualPeopleLayout([ana, bia], 'todos')
+    expect([...l.ids].sort()).toEqual([ana.id, bia.id].sort()) // continua uma bolinha por pessoa
+    const name = (ci: number) => l.clusters[ci].name
+    const at = (id: number) => l.ids.indexOf(id)
+    expect(name(l.cluster[at(ana.id)])).toBe('Família') // principal: o primeiro grupo da ficha
+    expect(l.links[at(ana.id)].map(name).sort()).toEqual(['Corrida', 'Saúde', 'Tecnologia & startups'])
+    expect(l.links[at(bia.id)]).toBeUndefined() // só um grupo: sem ponte
+    // setor que ninguém tem como principal aparece mesmo assim, contando só quem chega por ponte
+    const saude = l.clusters.find((c) => c.name === 'Saúde')!
+    expect(saude).toMatchObject({ kind: 'sector', count: 0, linked: 1 })
+    expect(l.clusters.find((c) => c.name === 'Corrida')).toMatchObject({ count: 1, linked: 1 })
+    for (const c of l.clusters) expect(Number.isFinite(c.x) && Number.isFinite(c.y)).toBe(true)
+  })
+
+  it('grupo criado no mapa e ainda vazio também aparece na Expandida', () => {
+    const l = manualPeopleLayout([person({ name: 'Ana', circles: ['Família'] })], 'todos', { circles: ['Corrida de domingo'], sectors: ['Agronegócio'] })
+    expect(l.clusters.map((c) => [c.name, c.count]).sort()).toEqual([['Agronegócio', 0], ['Corrida de domingo', 0], ['Família', 1]])
+  })
 })

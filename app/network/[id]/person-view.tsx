@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useEffect, useId, useState, type FormEvent } from 'react'
-import { addInteraction, listInteractions, listPeople, messageOf, updatePerson } from '../api'
+import { addInteraction, listInteractions, listPeople, listTags, messageOf, updatePerson } from '../api'
 import { ExternalLink } from '../fields'
 import { calendarDay, fmtDay, interactionInput, isDue, knownTags, parseId, personToDraft, sortInteractions, todayISO } from '../format'
 import { PersonForm } from '../person-form'
@@ -34,7 +34,9 @@ export default function PersonView({ id }: { id: string }) {
       try {
         const people = await listPeople()
         if (!live) return
-        setKnown(knownTags(people))
+        const tags = await listTags().catch(() => undefined)
+        if (!live) return
+        setKnown(knownTags(people, tags))
         const person = people.find((item) => item.id === numericId)
         if (!person) {
           setPhase({ kind: 'missing' })

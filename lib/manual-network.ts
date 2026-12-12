@@ -429,9 +429,60 @@ export async function addInteraction(db: Db, personId: number, input: unknown): 
   return { id: Number(row.id), date: parsed.date, note: parsed.note }
 }
 
+// ── Grupos e setores avulsos ─────────────────────────────────────────────────
+// Um grupo ou setor existe no mapa quando alguém o tem na ficha, ou quando você o criou aqui (pode estar vazio).
+
+export type TagKind = 'circle' | 'sector'
+export type Tags = { circles: string[]; sectors: string[] }
+
+const foldTag = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
+
+function parseTag(input: unknown): { kind: TagKind; name: string } {
+  const body = asObject(input)
+  if (body.kind !== 'circle' && body.kind !== 'sector') throw new ManualNetworkError('informe se é grupo ou setor', 400)
+  if (typeof body.name !== 'string') throw new ManualNetworkError('informe o nome', 400)
+  const name = body.name.trim()
+  if (!name) throw new ManualNetworkError('informe o nome', 400)
+  if (name.length > MANUAL_NETWORK_LIMITS.tag) throw new ManualNetworkError(`o nome aceita no máximo ${MANUAL_NETWORK_LIMITS.tag} caracteres`, 400)
+  return { kind: body.kind, name }
+}
+
+export async function listTags(db: Db): Promise<Tags> {
+  const rows = await db.query<{ kind: TagKind; name: string }>(`SELECT kind, name FROM tag ORDER BY lower(name), id`)
+  return { circles: rows.filter((r) => r.kind === 'circle').map((r) => r.name), sectors: rows.filter((r) => r.kind === 'sector').map((r) => r.name) }
+}
+
+/** Cria o grupo/setor. Se já existe (avulso ou numa ficha, sem ligar pra acento e maiúscula), devolve o que já existe. */
+export async function createTag(db: Db, input: unknown): Promise<{ kind: TagKind; name: string; created: boolean }> {
+  const { kind, name } = parseTag(input)
+  const wanted = foldTag(name)
+  const people = await listPeople(db)
+  for (const p of people) {
+    const existing = (kind === 'circle' ? p.circles : p.sectors).find((v) => foldTag(v) === wanted)
+    if (existing) return { kind, name: existing, created: false }
+  }
+  const stored = (await listTags(db))[kind === 'circle' ? 'circles' : 'sectors'].find((v) => foldTag(v) === wanted)
+  if (stored) return { kind, name: stored, created: false }
+  await db.query(`INSERT INTO tag (kind, name) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [kind, name])
+  return { kind, name, created: true }
+}
+
+/** Remove um grupo/setor avulso que não tem ninguém. Quem está numa ficha só sai editando a ficha. */
+export async function deleteTag(db: Db, input: unknown): Promise<void> {
+  const { kind, name } = parseTag(input)
+  const wanted = foldTag(name)
+  const people = await listPeople(db)
+  if (people.some((p) => (kind === 'circle' ? p.circles : p.sectors).some((v) => foldTag(v) === wanted))) {
+    throw new ManualNetworkError('tem gente nesse grupo; tire das fichas antes de remover', 409)
+  }
+  const rows = await db.query<{ id: number | string; name: string }>(`SELECT id, name FROM tag WHERE kind = $1`, [kind])
+  for (const row of rows) if (foldTag(row.name) === wanted) await db.query(`DELETE FROM tag WHERE id = $1`, [row.id])
+}
+
 /** Tudo da rede, para o backup em JSON. */
 export async function exportNetwork(db: Db) {
   const people = await listPeople(db)
+  const tags = await listTags(db)
   const interactions = await db.query<{ person_id: number | string; date: string; note: string }>(
     `SELECT person_id, to_char("date", 'YYYY-MM-DD') AS date, note FROM interaction ORDER BY person_id, "date", id`,
   )
@@ -440,7 +491,7 @@ export async function exportNetwork(db: Db) {
     const id = Number(i.person_id)
     byPerson.set(id, [...(byPerson.get(id) ?? []), { date: i.date, note: i.note }])
   }
-  return { version: 1, exportedAt: new Date().toISOString(), people: people.map((p) => ({ ...p, interactions: byPerson.get(p.id) ?? [] })) }
+  return { version: 1, exportedAt: new Date().toISOString(), tags, people: people.map((p) => ({ ...p, interactions: byPerson.get(p.id) ?? [] })) }
 }
 
 export function parsePersonId(raw: string): number {

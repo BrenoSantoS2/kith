@@ -66,6 +66,8 @@ export default function PeopleCanvas({ lens, selectedId, onSelect, onSelectGroup
   const [error, setError] = useState(false)
   const grid = useRef<Grid>(new Map())
   const indexOf = useRef(new Map<number, number>())
+  /** grupo -> pessoas que moram em outro grupo mas também estão nele (pontes) */
+  const bridgesOf = useRef(new Map<number, number[]>())
   const view = useRef<View>({ k: 1, x: 0, y: 0 })
   const size = useRef({ w: 0, h: 0, dpr: 1 })
   const hover = useRef(-1)
@@ -102,7 +104,7 @@ export default function PeopleCanvas({ lens, selectedId, onSelect, onSelectGroup
   const [labels, setLabels] = useState(true)
   const labelsRef = useRef(true)
   useEffect(() => { try { if (localStorage.getItem('kith.map.labels') === '0') { setLabels(false); labelsRef.current = false } } catch {} }, [])
-  const [tip, setTip] = useState<{ x: number; y: number; name: string; tier: number } | null>(null)
+  const [tip, setTip] = useState<{ x: number; y: number; name: string; tier: number; also: string[] } | null>(null)
   const selRef = useRef(selectedId)
   selRef.current = selectedId
 
@@ -123,6 +125,9 @@ export default function PeopleCanvas({ lens, selectedId, onSelect, onSelectGroup
       if ('requestIdleCallback' in window) window.requestIdleCallback(warm, { timeout: 500 }); else setTimeout(warm, 50)
       grid.current = buildGrid(l)
       indexOf.current = new Map(l.ids.map((id, i) => [id, i]))
+      const bridges = new Map<number, number[]>()
+      for (const [i, cs] of Object.entries(l.links ?? {})) for (const c of cs) bridges.set(c, [...(bridges.get(c) ?? []), Number(i)])
+      bridgesOf.current = bridges
       setLayout(l)
     }).catch(() => !off && setError(true))
     return () => { off = true }
@@ -173,7 +178,13 @@ export default function PeopleCanvas({ lens, selectedId, onSelect, onSelectGroup
     const focus = hoverCluster.current >= 0 ? hoverCluster.current
       : hover.current >= 0 ? l.cluster[hover.current]
       : selIdx !== undefined ? l.cluster[selIdx] : -1
-    const dimOther = (c: number) => focus >= 0 && c !== focus
+    // pontes: a pessoa em foco acende também os outros grupos dela; um grupo em foco acende quem mora em outro grupo e também está nele
+    const links = l.links ?? {}
+    const focusPerson = hoverCluster.current >= 0 ? -1 : hover.current >= 0 ? hover.current : selIdx ?? -1
+    const extra = new Set<number>(focusPerson >= 0 ? links[focusPerson] ?? [] : [])
+    const bridged = new Set<number>(hoverCluster.current >= 0 ? bridgesOf.current.get(hoverCluster.current) ?? [] : [])
+    const dimOther = (c: number) => focus >= 0 && c !== focus && !extra.has(c)
+    const isLit = (i: number) => focus < 0 || !dimOther(l.cluster[i]) || bridged.has(i)
 
     // visíveis (com margem)
     const pad = 20
@@ -222,6 +233,20 @@ export default function PeopleCanvas({ lens, selectedId, onSelect, onSelectGroup
     }
     ctx.globalAlpha = 1
 
+    // 2b) pontes: tracejado da pessoa até o rótulo de cada outro grupo dela (ou, com um grupo em foco, de quem chega nele por ponte)
+    const bridge = (i: number, ci: number) => {
+      const c = l.clusters[ci]
+      const X = sx(l.x[i]), Y = sy(l.y[i]), cx = sx(c.x), cy = sy(c.y)
+      const dx = cx - X, dy = cy - Y, d = Math.hypot(dx, dy) || 1
+      const bend = 0.18 * d
+      ctx.strokeStyle = c.tone
+      ctx.beginPath(); ctx.moveTo(X, Y); ctx.quadraticCurveTo((X + cx) / 2 - (dy / d) * bend, (Y + cy) / 2 + (dx / d) * bend, cx, cy); ctx.stroke()
+    }
+    ctx.setLineDash([6, 5]); ctx.lineWidth = 1.8; ctx.globalAlpha = 0.9
+    if (focusPerson >= 0) for (const ci of links[focusPerson] ?? []) bridge(focusPerson, ci)
+    else if (hoverCluster.current >= 0) for (const i of (bridgesOf.current.get(hoverCluster.current) ?? []).slice(0, 400)) bridge(i, hoverCluster.current)
+    ctx.setLineDash([]); ctx.globalAlpha = 1
+
     // 3) pessoas: bolinhas em lote por camada; o grupo em foco fica por cima e os outros apagam
     const drawDots = (pred: (i: number) => boolean, alpha: number) => {
       ctx.globalAlpha = alpha
@@ -240,7 +265,7 @@ export default function PeopleCanvas({ lens, selectedId, onSelect, onSelectGroup
       }
       ctx.globalAlpha = 1
     }
-    if (focus >= 0) { drawDots((i) => l.cluster[i] !== focus, 0.3); drawDots((i) => l.cluster[i] === focus, 1) }
+    if (focus >= 0) { drawDots((i) => !isLit(i), 0.3); drawDots((i) => isLit(i), 1) }
     else drawDots(() => true, 1)
     // contorno na cor do grupo quando a bolinha já tem tamanho
     for (const [ci, ms] of byCluster) {
@@ -258,13 +283,26 @@ export default function PeopleCanvas({ lens, selectedId, onSelect, onSelectGroup
     }
     ctx.globalAlpha = 1
 
+    // anel duplo: a pessoa também está em outro grupo ou setor
+    ctx.strokeStyle = P.muted
+    ctx.lineWidth = 1.2
+    ctx.beginPath()
+    for (const i of visible) {
+      if (!links[i]) continue
+      const r = l.r[i] * k
+      if (r < 3 || !isLit(i)) continue
+      const X = sx(l.x[i]), Y = sy(l.y[i])
+      ctx.moveTo(X + r + 3.6, Y); ctx.arc(X, Y, r + 3.6, 0, Math.PI * 2)
+    }
+    ctx.stroke()
+
     // 4) fotos e iniciais quando a bolinha já tem tamanho pra isso
     budget.current = 12
     let pendingSprites = false
     for (const i of visible) {
       const r = l.r[i] * k
       if (r < 6) continue
-      ctx.globalAlpha = dimOther(l.cluster[i]) ? 0.3 : 1
+      ctx.globalAlpha = isLit(i) ? 1 : 0.3
       const X = sx(l.x[i]), Y = sy(l.y[i])
       const pid = l.photo[i]
       const img = pid ? photoFor(pid) : null
@@ -277,6 +315,20 @@ export default function PeopleCanvas({ lens, selectedId, onSelect, onSelectGroup
       }
     }
     ctx.globalAlpha = 1
+
+    // quantos outros grupos, quando a bolinha é grande o bastante pra caber o número
+    ctx.font = '700 9px ui-sans-serif, system-ui, sans-serif'
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    for (const i of visible) {
+      const n = links[i]?.length
+      const r = l.r[i] * k
+      if (!n || r < 9 || !isLit(i)) continue
+      const X = sx(l.x[i]) + r * 0.78, Y = sy(l.y[i]) - r * 0.78
+      ctx.fillStyle = P.muted
+      ctx.beginPath(); ctx.arc(X, Y, 6, 0, Math.PI * 2); ctx.fill()
+      ctx.fillStyle = P.surface
+      ctx.fillText(`+${n}`, X, Y + 0.5)
+    }
 
     // 5) nomes das pessoas (só parado e perto o bastante; um rótulo não cobre o outro)
     const taken: { x: number; y: number; w: number; h: number }[] = []
@@ -293,7 +345,7 @@ export default function PeopleCanvas({ lens, selectedId, onSelect, onSelectGroup
       const X = sx(c.x), Y = sy(c.y)
       if (X < -200 || X > w + 200 || Y < -40 || Y > h + 40) continue
       const name = c.name.length > 28 ? `${c.name.slice(0, 27)}…` : c.name
-      const count = c.count.toLocaleString('pt-BR')
+      const count = (c.count + (c.linked ?? 0)).toLocaleString('pt-BR')
       const key = `${name}|${count}`
       let tw = widths.current.get(key)
       if (tw === undefined) { tw = ctx.measureText(name).width + 8 + ctx.measureText(count).width; widths.current.set(key, tw) }
@@ -321,7 +373,7 @@ export default function PeopleCanvas({ lens, selectedId, onSelect, onSelectGroup
     if (full && showLabels) {
       ctx.font = '500 12px ui-sans-serif, system-ui, sans-serif'
       ctx.textBaseline = 'top'
-      const order = visible.filter((i) => l.r[i] * k >= 7 && !dimOther(l.cluster[i])).sort((a, b) => l.r[b] - l.r[a])
+      const order = visible.filter((i) => l.r[i] * k >= 7 && isLit(i)).sort((a, b) => l.r[b] - l.r[a])
       for (const i of order.slice(0, 250)) {
         const X = sx(l.x[i]), Y = sy(l.y[i]) + l.r[i] * k + 3
         const label = l.names[i].length > 22 ? `${l.names[i].slice(0, 21)}…` : l.names[i]
@@ -531,7 +583,7 @@ export default function PeopleCanvas({ lens, selectedId, onSelect, onSelectGroup
     if (i !== hover.current) {
       hover.current = i
       canvas.current!.style.cursor = i >= 0 ? 'pointer' : 'grab'
-      setTip(i >= 0 ? { x: p.sx, y: p.sy, name: l.names[i], tier: l.tier[i] } : null)
+      setTip(i >= 0 ? { x: p.sx, y: p.sy, name: l.names[i], tier: l.tier[i], also: (l.links?.[i] ?? []).map((c) => l.clusters[c].name) } : null)
       schedule()
     } else if (i >= 0) setTip((t) => (t ? { ...t, x: p.sx, y: p.sy } : t))
   }
@@ -555,16 +607,18 @@ export default function PeopleCanvas({ lens, selectedId, onSelect, onSelectGroup
   }
 
   const counts = layout ? [0, 1, 2].map((t) => layout.tier.filter((x) => x === t).length) : null
+  const bridgeCount = layout ? Object.keys(layout.links ?? {}).length : 0
   return (
     <div ref={wrap} className="people-canvas">
       <canvas ref={canvas} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
         onPointerLeave={() => { if (!drag.current) { hover.current = -1; hoverCluster.current = -1; setTip(null); schedule() } }} style={{ cursor: 'grab', touchAction: 'none' }} />
       {!layout && !error && <div className="people-canvas__state label">carregando {lens === 'todos' ? 'todo mundo' : 'pessoas'}…</div>}
       {error && <div className="people-canvas__state label">não deu pra carregar</div>}
-      {tip && <div className="people-canvas__tip" style={{ left: tip.x + 14, top: tip.y + 12 }}><b>{tip.name}</b><span>{TIER_LABEL[tip.tier].replace(/s$/, '')}</span></div>}
+      {tip && <div className="people-canvas__tip" style={{ left: tip.x + 14, top: tip.y + 12 }}><b>{tip.name}</b><span>{TIER_LABEL[tip.tier].replace(/s$/, '')}</span>{tip.also.length > 0 && <span>também em {tip.also.join(', ')}</span>}</div>}
       {counts && (
         <div className="people-canvas__legend">
           {counts.map((c, t) => c > 0 && <span key={t}><i style={{ background: TIER_VAR[t] }} />{c.toLocaleString('pt-BR')} {TIER_LABEL[t]}</span>)}
+          {bridgeCount > 0 && <span title="Passe o mouse na pessoa para ver os outros grupos dela"><i className="people-canvas__ring" />{bridgeCount.toLocaleString('pt-BR')} em mais de um grupo</span>}
         </div>
       )}
       <div className={`people-canvas__zoom map-zoom ${shifted ? 'is-shifted' : ''}`}>

@@ -290,7 +290,7 @@ export function buildMapGraph(model: MapModel, options: MapOptions = DEFAULT_OPT
       const groupsCaption = s.c.kind === 'empresa' ? 'empresa' : s.c.groups.length > 1 ? `${s.c.groups.length} grupos` : null
       nodes.push(section(id, { x: colX, y }, s.box, {
         kind: 'section', role: 'circle', label: s.c.name, count: options.lens === 'todos' ? s.c.size : s.c.knownSize,
-        caption: s.shown.length === 0 && s.more === 0 ? 'todos aparecem em outros círculos' : groupsCaption,
+        caption: s.c.size === 0 ? 'vazio · cadastre alguém aqui' : s.shown.length === 0 && s.more === 0 ? 'todos aparecem em outros círculos' : groupsCaption,
         tone, circleKey: s.c.key, circleKind: s.c.kind,
       }))
       s.shown.forEach((p, i) => nodes.push(personCard(p, id, gridPos(i, s.cols), tone)))

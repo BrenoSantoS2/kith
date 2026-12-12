@@ -52,6 +52,8 @@ export function MultiField({ label, suggestions, values, onChange }: {
           aria-label={`Adicionar ${label.toLocaleLowerCase('pt-BR')}`}
           autoComplete="off"
           onChange={(event) => setCustom(event.target.value)}
+          // texto digitado e não confirmado também vale: sem isso, clicar em "Cadastrar" descartava o grupo novo em silêncio
+          onBlur={() => { if (custom.trim()) addCustom() }}
           onKeyDown={(event) => {
             if (event.key !== 'Enter') return
             event.preventDefault()

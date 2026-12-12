@@ -1,5 +1,5 @@
 import { getDb } from '@/lib/db'
-import { listPeople, runManualNetwork } from '@/lib/manual-network'
+import { listPeople, listTags, runManualNetwork } from '@/lib/manual-network'
 import { manualPeopleLayout } from '@/lib/manual-map'
 import type { PeopleLens } from '@/lib/people-layout'
 
@@ -10,6 +10,8 @@ export function GET(req: Request) {
   return runManualNetwork(async () => {
     const l = new URL(req.url).searchParams.get('lens')
     const lens: PeopleLens = l === 'proximo' || l === 'conhecido' ? l : 'todos'
-    return Response.json(manualPeopleLayout(await listPeople(getDb()), lens))
+    const db = getDb()
+    const [people, tags] = await Promise.all([listPeople(db), listTags(db)])
+    return Response.json(manualPeopleLayout(people, lens, tags))
   })
 }
