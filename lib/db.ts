@@ -53,10 +53,26 @@ ALTER TABLE interaction ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tag ENABLE ROW LEVEL SECURITY;
 `
 
-/** Aplica o SCHEMA uma vez por banco. */
+/** True quando tabelas, índice e RLS já existem: aí não precisa rodar o SCHEMA (nem pedir trava nenhuma). */
+const READY = `
+SELECT (
+  to_regclass('public.person') IS NOT NULL AND to_regclass('public.interaction') IS NOT NULL AND to_regclass('public.tag') IS NOT NULL
+  AND to_regclass('public.tag_kind_name') IS NOT NULL
+  AND (SELECT bool_and(relrowsecurity) FROM pg_class WHERE oid IN (to_regclass('public.person'), to_regclass('public.interaction'), to_regclass('public.tag')))
+) AS ok`
+
+/**
+ * Aplica o SCHEMA uma vez por banco, só se faltar alguma coisa.
+ * O ALTER TABLE pede trava exclusiva: rodar a cada processo novo podia ficar na fila atrás de uma conexão
+ * congelada e travar o app inteiro. Com `lock_timeout` ele desiste em vez de esperar pra sempre.
+ */
 export function withSchema(raw: Db & { exec(text: string): Promise<unknown> }): Db {
   let ready: Promise<unknown> | null = null
-  const ensure = () => (ready ??= raw.exec(SCHEMA).catch((error) => { ready = null; throw error }))
+  const ensure = () => (ready ??= (async () => {
+    const [state] = await raw.query<{ ok: boolean | null }>(READY)
+    if (state?.ok) return
+    await raw.exec(`SET LOCAL lock_timeout = '5s';\n${SCHEMA}`)
+  })().catch((error) => { ready = null; throw error }))
   return {
     async query(text, params) {
       await ensure()
@@ -65,13 +81,37 @@ export function withSchema(raw: Db & { exec(text: string): Promise<unknown> }): 
   }
 }
 
+const QUERY_TIMEOUT_MS = 8000
+
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>
+  const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('o banco não respondeu a tempo')), ms) })
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer))
+}
+
 function fromUrl(url: string): Db {
   // prepare: false porque o pooler do Supabase (porta 6543, modo transação) não guarda prepared statements.
   // max: 1 por instância: na Vercel cada função é um processo curto.
-  const sql = postgres(url, { prepare: false, max: Number(process.env.KITH_DB_POOL ?? 1), idle_timeout: 20, onnotice: () => {} })
+  const connect = () => postgres(url, {
+    prepare: false, max: Number(process.env.KITH_DB_POOL ?? 1), idle_timeout: 20, connect_timeout: 10, max_lifetime: 60 * 5, onnotice: () => {},
+  })
+  let sql = connect()
+  // Na Vercel o processo congela com a conexão aberta; ao voltar, o Supabase já a fechou e o pedido ficava preso nela.
+  // Passou do tempo: joga a conexão fora e abre outra. Só repete leitura; escrita pode já ter acontecido.
+  const reset = () => { const old = sql; sql = connect(); void old.end({ timeout: 0 }).catch(() => {}) }
+  const run = <T,>(text: string, params: unknown[]) => withTimeout(sql.unsafe(text, params as never[]).then((rows) => [...rows] as T[]), QUERY_TIMEOUT_MS)
   return withSchema({
-    query: async <T,>(text: string, params: unknown[] = []) => [...(await sql.unsafe(text, params as never[]))] as T[],
-    exec: (text: string) => sql.unsafe(text).simple(),
+    query: async <T,>(text: string, params: unknown[] = []) => {
+      try {
+        return await run<T>(text, params)
+      } catch (error) {
+        if (!(error instanceof Error) || error.message !== 'o banco não respondeu a tempo') throw error
+        reset()
+        if (!/^\s*(select|with)\b/i.test(text)) throw error
+        return run<T>(text, params)
+      }
+    },
+    exec: (text: string) => withTimeout(sql.unsafe(text).simple(), QUERY_TIMEOUT_MS * 2),
   })
 }
 
